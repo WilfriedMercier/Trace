@@ -7,14 +7,22 @@ const IGN_ATTRIBUTION = '<a href="https://cartes.gouv.fr">cartes.gouv.fr</a> © 
 export const baseLayers = {
   plan: {
     name: 'Plan IGN',
-    url:
-      WMTS +
-      '&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&FORMAT=image/png',
-    attribution: IGN_ATTRIBUTION,
+    source: {
+      type: 'raster',
+      tiles: [WMTS + '&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&FORMAT=image/png'],
+      tileSize: 256,
+      maxzoom: 19,
+      attribution: IGN_ATTRIBUTION,
+    },
   },
   satellite: {
     name: 'Satellite',
-    url: WMTS + '&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&FORMAT=image/jpeg',
-    attribution: IGN_ATTRIBUTION,
+    source: {
+      type: 'raster',
+      tiles: [WMTS + '&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&FORMAT=image/jpeg'],
+      tileSize: 256,
+      maxzoom: 19,
+      attribution: IGN_ATTRIBUTION,
+    },
   },
 }

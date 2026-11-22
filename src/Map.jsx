@@ -1,25 +1,52 @@
 import { useEffect, useRef } from 'react'
-import L from 'leaflet'
+import { Map as MapLibreMap, NavigationControl } from 'maplibre-gl'
+import { baseLayers } from './layers.js'
 
-const FRANCE_CENTER = [46.603354, 2.453485]
+const FRANCE_CENTER = [2.453485, 46.603354]
 const FRANCE_ZOOM = 6
 
-export default function Map({ layer, onMap }) {
+function buildStyle() {
+  const entries = Object.entries(baseLayers)
+  return {
+    version: 8,
+    sources: Object.fromEntries(entries.map(([key, layer]) => [key, layer.source])),
+    layers: entries.map(([key], index) => ({
+      id: key,
+      type: 'raster',
+      source: key,
+      paint: {},
+      layout: { visibility: index === 0 ? 'visible' : 'none' },
+    })),
+  }
+}
+
+export default function Map({ selected }) {
   const containerRef = useRef(null)
   const mapRef = useRef(null)
-  const tileLayerRef = useRef(null)
-  const onMapRef = useRef(onMap)
-  onMapRef.current = onMap
+  const selectedRef = useRef(selected)
+  selectedRef.current = selected
 
   useEffect(() => {
-    const map = L.map(containerRef.current, {
+    const map = new MapLibreMap({
+      container: containerRef.current,
       center: FRANCE_CENTER,
       zoom: FRANCE_ZOOM,
-      zoomControl: false,
+      maxZoom: 19,
+      style: buildStyle(),
     })
-    L.control.zoom({ position: 'bottomright' }).addTo(map)
+    map.addControl(new NavigationControl(), 'bottom-right')
     mapRef.current = map
-    onMapRef.current?.(map)
+
+    map.on('load', () => {
+      const selected = selectedRef.current
+      Object.keys(baseLayers).forEach((key) => {
+        map.setLayoutProperty(
+          key,
+          'visibility',
+          key === selected ? 'visible' : 'none',
+        )
+      })
+    })
 
     return () => {
       map.remove()
@@ -28,14 +55,20 @@ export default function Map({ layer, onMap }) {
 
   useEffect(() => {
     const map = mapRef.current
-    if (!map || !layer) return
+    if (!map) return
 
-    tileLayerRef.current?.remove()
-    tileLayerRef.current = L.tileLayer(layer.url, {
-      attribution: layer.attribution,
-      maxZoom: 19,
-    }).addTo(map)
-  }, [layer])
+    const apply = () =>
+      Object.keys(baseLayers).forEach((key) => {
+        map.setLayoutProperty(
+          key,
+          'visibility',
+          key === selected ? 'visible' : 'none',
+        )
+      })
+
+    if (map.isStyleLoaded()) apply()
+    else map.once('load', apply)
+  }, [selected])
 
   return (
     <div

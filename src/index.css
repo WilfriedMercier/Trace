@@ -14,8 +14,14 @@ body {
   border-bottom: 1px solid #ddd;
 }
 
-.map {
+.map-wrapper {
+  position: relative;
   flex: 1;
+}
+
+.map {
+  position: absolute;
+  inset: 0;
 }
 
 .layer-switcher {
