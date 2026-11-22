@@ -25,7 +25,7 @@ export default function App() {
     <div className="app">
       <header className="header">Cartes gouv</header>
       <div className="map-wrapper">
-        <Map layer={baseLayers[selected]} />
+        <Map selected={selected} />
         <LayerSwitcher current={selected} onSelect={setSelected} />
       </div>
     </div>
