@@ -56,3 +56,33 @@ body {
   background: #0b57d0;
   color: white;
 }
+
+.terrain-toggle {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 1000;
+  background: white;
+  padding: 6px;
+  border-radius: 6px;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.3);
+}
+
+.terrain-toggle button {
+  border: none;
+  background: transparent;
+  padding: 6px 12px;
+  cursor: pointer;
+  border-radius: 4px;
+  font-size: 0.9rem;
+  font-weight: bold;
+}
+
+.terrain-toggle button:hover {
+  background: #eee;
+}
+
+.terrain-toggle button.active {
+  background: #0b57d0;
+  color: white;
+}
