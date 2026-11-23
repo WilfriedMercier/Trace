@@ -13,7 +13,9 @@ Layers available:
 Attribution is displayed automatically ("cartes.gouv.fr © IGN").
 
 The map opens in 2D. Use the 2D/3D switch to enable terrain from AWS Terrain
-Tiles (Terrarium-encoded raster DEM); the map tilts when 3D is enabled.
+Tiles (Terrarium-encoded raster DEM); the map tilts when 3D is enabled. In 3D
+mode, the elevation control adjusts the terrain multiplier from 0.5× to 10×,
+defaulting to 1×.
 
 ## Run
 

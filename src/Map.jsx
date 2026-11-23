@@ -30,23 +30,26 @@ function getExaggerationFromZoom(zoom) {
   return 2.0
 }
 
-export default function Map({ selected, is3dEnabled }) {
+export default function Map({ selected, is3dEnabled, elevationFactor }) {
   const containerRef = useRef(null)
   const mapRef = useRef(null)
   const selectedRef = useRef(selected)
   const is3dEnabledRef = useRef(is3dEnabled)
+  const elevationFactorRef = useRef(elevationFactor)
   const styleLoadedRef = useRef(false)
   const currentExaggerationRef = useRef(1)
   
   selectedRef.current = selected
   is3dEnabledRef.current = is3dEnabled
+  elevationFactorRef.current = elevationFactor
 
   const applyTerrain = useCallback((enabled) => {
     const map = mapRef.current
     if (!map || !styleLoadedRef.current) return
 
     if (enabled) {
-      const exaggeration = getExaggerationFromZoom(map.getZoom())
+      const exaggeration =
+        getExaggerationFromZoom(map.getZoom()) * elevationFactorRef.current
       currentExaggerationRef.current = exaggeration
       map.setTerrain({ source: TERRAIN_SOURCE_ID, exaggeration })
       map.easeTo({ pitch: 45, duration: 500 })
@@ -61,7 +64,8 @@ export default function Map({ selected, is3dEnabled }) {
     if (!map || !styleLoadedRef.current || !is3dEnabledRef.current) return
     
     const zoom = map.getZoom()
-    const newExaggeration = getExaggerationFromZoom(zoom)
+    const newExaggeration =
+      getExaggerationFromZoom(zoom) * elevationFactorRef.current
     
     if (newExaggeration !== currentExaggerationRef.current) {
       currentExaggerationRef.current = newExaggeration
@@ -121,6 +125,16 @@ export default function Map({ selected, is3dEnabled }) {
   useEffect(() => {
     applyTerrain(is3dEnabled)
   }, [applyTerrain, is3dEnabled])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!is3dEnabled || !map || !styleLoadedRef.current) return
+
+    const exaggeration =
+      getExaggerationFromZoom(map.getZoom()) * elevationFactor
+    currentExaggerationRef.current = exaggeration
+    map.setTerrain({ source: TERRAIN_SOURCE_ID, exaggeration })
+  }, [elevationFactor, is3dEnabled])
 
   return (
     <div

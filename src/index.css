@@ -111,3 +111,76 @@ body {
   outline: 2px solid #0b57d0;
   outline-offset: 2px;
 }
+
+.elevation-control {
+  position: absolute;
+  top: 10px;
+  left: 126px;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  width: 40px;
+  height: 40px;
+  box-sizing: border-box;
+  overflow: hidden;
+  border: 1px solid #d5dbe5;
+  border-radius: 999px;
+  background: white;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.3);
+  color: #344054;
+  transition:
+    width 180ms ease,
+    height 180ms ease,
+    border-radius 180ms ease;
+}
+
+.elevation-control:hover,
+.elevation-control:focus-within {
+  width: min(252px, calc(100vw - 150px));
+  height: 68px;
+  border-radius: 14px;
+}
+
+.elevation-icon {
+  display: grid;
+  flex: 0 0 38px;
+  height: 38px;
+  place-items: center;
+  cursor: pointer;
+}
+
+.elevation-panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  padding: 0 12px 0 2px;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 120ms ease,
+    visibility 0s linear 120ms;
+}
+
+.elevation-control:hover .elevation-panel,
+.elevation-control:focus-within .elevation-panel {
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 60ms;
+}
+
+.elevation-label {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.elevation-control input[type='range'] {
+  width: 100%;
+  margin: 0;
+  accent-color: #0b57d0;
+}
