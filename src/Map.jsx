@@ -30,7 +30,12 @@ function getExaggerationFromZoom(zoom) {
   return 2.0
 }
 
-export default function Map({ selected, is3dEnabled, elevationFactor }) {
+export default function Map({
+  selected,
+  is3dEnabled,
+  elevationFactor,
+  searchTarget,
+}) {
   const containerRef = useRef(null)
   const mapRef = useRef(null)
   const selectedRef = useRef(selected)
@@ -135,6 +140,17 @@ export default function Map({ selected, is3dEnabled, elevationFactor }) {
     currentExaggerationRef.current = exaggeration
     map.setTerrain({ source: TERRAIN_SOURCE_ID, exaggeration })
   }, [elevationFactor, is3dEnabled])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !searchTarget) return
+
+    map.flyTo({
+      center: searchTarget.coordinates,
+      zoom: 13,
+      duration: 1500,
+    })
+  }, [searchTarget])
 
   return (
     <div

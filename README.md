@@ -17,6 +17,10 @@ Tiles (Terrarium-encoded raster DEM); the map tilts when 3D is enabled. In 3D
 mode, the elevation control adjusts the terrain multiplier from 0.5× to 10×,
 defaulting to 1×.
 
+The place search uses the Géoplateforme geocoding API
+(`https://data.geopf.fr/geocodage/search`), which is accessible without an API
+key.
+
 ## Run
 
 ```bash

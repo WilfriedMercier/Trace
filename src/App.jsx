@@ -1,6 +1,8 @@
-import { useId, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import Map from './Map.jsx'
 import { baseLayers } from './layers.js'
+
+const GEOCODING_URL = 'https://data.geopf.fr/geocodage/search'
 
 function LayerSwitcher({ current, onSelect }) {
   return (
@@ -37,12 +39,44 @@ function TerrainToggle({ is3dEnabled, onToggle }) {
   )
 }
 
-function ElevationControl({ value, onChange }) {
+function ElevationControl({
+  value,
+  onChange,
+  activeControl,
+  onActivate,
+  onDeactivate,
+}) {
   const inputId = useId()
+  const inputRef = useRef(null)
+
+  useEffect(() => {
+    if (activeControl === 'elevation') inputRef.current?.focus()
+  }, [activeControl])
+
+  const handleFocusLeave = (event) => {
+    if (!event.currentTarget.contains(event.relatedTarget)) {
+      onDeactivate('elevation')
+    }
+  }
+
+  const handleMouseLeave = (event) => {
+    event.currentTarget.querySelector(':focus')?.blur()
+    onDeactivate('elevation')
+  }
 
   return (
-    <div className="elevation-control">
-      <label className="elevation-icon" htmlFor={inputId} title="Exagération du relief">
+    <div
+      className={`elevation-control${activeControl === 'search' ? ' is-collapsed' : ''}`}
+      onFocusCapture={() => onActivate('elevation')}
+      onBlur={handleFocusLeave}
+      onMouseLeave={handleMouseLeave}
+    >
+      <label
+        className="elevation-icon"
+        htmlFor={inputId}
+        title="Exagération du relief"
+        onClick={() => onActivate('elevation')}
+      >
         <svg
           aria-hidden="true"
           viewBox="0 0 24 24"
@@ -59,11 +93,36 @@ function ElevationControl({ value, onChange }) {
         </svg>
       </label>
       <div className="elevation-panel">
-        <label className="elevation-label" htmlFor={inputId}>
-          <span>Relief</span>
-          <output>{value.toFixed(1)}×</output>
-        </label>
+        <div className="elevation-label">
+          <label htmlFor={inputId}>Relief</label>
+          <span className="elevation-value">
+            <output>{value.toFixed(1)}×</output>
+            {value !== 1 && (
+              <button
+                type="button"
+                className="elevation-reset"
+                aria-label="Réinitialiser le relief à 1×"
+                title="Réinitialiser le relief à 1×"
+                onClick={() => onChange(1)}
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  width="16"
+                  height="16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                >
+                  <path d="m6 6 12 12M18 6 6 18" />
+                </svg>
+              </button>
+            )}
+          </span>
+        </div>
         <input
+          ref={inputRef}
           id={inputId}
           type="range"
           min="0.5"
@@ -72,8 +131,242 @@ function ElevationControl({ value, onChange }) {
           value={value}
           aria-label="Facteur d'exagération du relief"
           onChange={(event) => onChange(Number(event.target.value))}
+          onPointerUp={(event) => event.currentTarget.blur()}
         />
       </div>
+    </div>
+  )
+}
+
+function PlaceSearch({
+  onSelect,
+  is3dEnabled,
+  activeControl,
+  onActivate,
+  onDeactivate,
+}) {
+  const inputId = useId()
+  const inputRef = useRef(null)
+  const requestRef = useRef(null)
+  const [query, setQuery] = useState('')
+  const [results, setResults] = useState([])
+  const [isLoading, setIsLoading] = useState(false)
+  const [error, setError] = useState('')
+  const [isCollapsed, setIsCollapsed] = useState(false)
+  const [isPinnedOpen, setIsPinnedOpen] = useState(false)
+
+  useEffect(
+    () => () => {
+      requestRef.current?.abort()
+      requestRef.current = null
+    },
+    [],
+  )
+
+  const handleQueryChange = (event) => {
+    requestRef.current?.abort()
+    requestRef.current = null
+    setQuery(event.target.value)
+    setResults([])
+    setIsLoading(false)
+    setError('')
+    setIsPinnedOpen(false)
+  }
+
+  const resetSearch = useCallback(() => {
+    requestRef.current?.abort()
+    requestRef.current = null
+    setQuery('')
+    setResults([])
+    setIsLoading(false)
+    setError('')
+    setIsPinnedOpen(false)
+  }, [])
+
+  useEffect(() => {
+    if (activeControl === 'elevation') resetSearch()
+  }, [activeControl, resetSearch])
+
+  const clearSearch = () => {
+    resetSearch()
+    inputRef.current?.focus()
+  }
+
+  const handleFocusLeave = (event) => {
+    if (event.currentTarget.contains(event.relatedTarget)) return
+    resetSearch()
+    onDeactivate('search')
+  }
+
+  const handleEscape = (event) => {
+    if (event.key !== 'Escape') return
+
+    event.preventDefault()
+    resetSearch()
+    setIsCollapsed(true)
+    inputRef.current?.blur()
+  }
+
+  const handleSearch = async (event) => {
+    event.preventDefault()
+    const searchTerm = query.trim()
+    if (!searchTerm) return
+
+    requestRef.current?.abort()
+    const controller = new AbortController()
+    requestRef.current = controller
+    setIsPinnedOpen(true)
+    setIsLoading(true)
+    setResults([])
+    setError('')
+
+    try {
+      const url = `${GEOCODING_URL}?q=${encodeURIComponent(searchTerm)}&limit=5`
+      const response = await fetch(url, { signal: controller.signal })
+      if (!response.ok) {
+        throw new Error(`Geocoding request failed (${response.status})`)
+      }
+
+      const data = await response.json()
+      if (!Array.isArray(data.features)) {
+        throw new Error('Geocoding response did not contain features')
+      }
+
+      const places = data.features.filter((feature) => {
+        if (!feature || typeof feature !== 'object') return false
+        const coordinates = feature.geometry?.coordinates
+        return (
+          feature.geometry?.type === 'Point' &&
+          Array.isArray(coordinates) &&
+          coordinates.length >= 2 &&
+          Number.isFinite(coordinates[0]) &&
+          Number.isFinite(coordinates[1]) &&
+          typeof feature.properties?.label === 'string' &&
+          feature.properties.label.trim().length > 0
+        )
+      })
+
+      setResults(places)
+      if (places.length === 0) setError('Aucun lieu trouvé.')
+    } catch (requestError) {
+      if (requestError?.name === 'AbortError') return
+      setError('La recherche est indisponible. Réessayez.')
+    } finally {
+      if (requestRef.current === controller) {
+        requestRef.current = null
+        setIsLoading(false)
+      }
+    }
+  }
+
+  const handleSelect = (feature) => {
+    onSelect({
+      label: feature.properties.label,
+      coordinates: feature.geometry.coordinates,
+    })
+    setQuery(feature.properties.label)
+    setResults([])
+    setIsPinnedOpen(false)
+    onDeactivate('search')
+    inputRef.current?.blur()
+  }
+
+  return (
+    <div
+      className={`place-search${is3dEnabled ? ' is-3d' : ''}${isPinnedOpen ? ' is-open' : ''}${isCollapsed || activeControl === 'elevation' ? ' is-collapsed' : ''}`}
+      onMouseEnter={() => setIsCollapsed(false)}
+      onMouseLeave={() => setIsCollapsed(false)}
+      onFocusCapture={() => {
+        setIsCollapsed(false)
+        onActivate('search')
+      }}
+      onBlur={handleFocusLeave}
+    >
+      <form className="place-search-form" role="search" onSubmit={handleSearch}>
+        <button
+          type="button"
+          className="place-search-icon"
+          aria-label="Rechercher un lieu"
+          onClick={() => inputRef.current?.focus()}
+        >
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            width="22"
+            height="22"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+          >
+            <circle cx="10.8" cy="10.8" r="6.8" />
+            <path d="m16 16 4.5 4.5" />
+          </svg>
+        </button>
+        <label className="sr-only" htmlFor={inputId}>
+          Rechercher un lieu en France
+        </label>
+        <input
+          ref={inputRef}
+          id={inputId}
+          className="place-search-input"
+          type="text"
+          inputMode="search"
+          value={query}
+          onChange={handleQueryChange}
+          onKeyDown={handleEscape}
+          placeholder="Rechercher un lieu"
+          autoComplete="off"
+        />
+        {query && (
+          <button
+            type="button"
+            className="place-search-clear"
+            aria-label="Effacer la recherche"
+            onClick={clearSearch}
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              width="16"
+              height="16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+            >
+              <path d="m6 6 12 12M18 6 6 18" />
+            </svg>
+          </button>
+        )}
+        <button
+          type="submit"
+          className="place-search-submit"
+          disabled={isLoading || query.trim().length === 0}
+        >
+          Rechercher
+        </button>
+      </form>
+
+      {(isLoading || error || results.length > 0) && (
+        <div className="place-search-results" aria-live="polite">
+          {isLoading && <div className="place-search-message">Recherche…</div>}
+          {error && <div className="place-search-message">{error}</div>}
+          {results.map((feature, index) => (
+            <button
+              type="button"
+              className="place-search-result"
+              key={`${feature.properties.id ?? feature.properties.label}-${index}`}
+              onClick={() => handleSelect(feature)}
+            >
+              <span>{feature.properties.label}</span>
+              {feature.properties.context && (
+                <small>{feature.properties.context}</small>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   )
 }
@@ -82,10 +375,17 @@ export default function App() {
   const [selected, setSelected] = useState('plan')
   const [is3dEnabled, setIs3dEnabled] = useState(false)
   const [elevationFactor, setElevationFactor] = useState(1)
+  const [searchTarget, setSearchTarget] = useState(null)
+  const [activeControl, setActiveControl] = useState(null)
 
   const handleTerrainToggle = (enabled) => {
     if (enabled) setElevationFactor(1)
+    setActiveControl(null)
     setIs3dEnabled(enabled)
+  }
+
+  const deactivateControl = (control) => {
+    setActiveControl((active) => (active === control ? null : active))
   }
 
   return (
@@ -96,6 +396,7 @@ export default function App() {
           selected={selected}
           is3dEnabled={is3dEnabled}
           elevationFactor={elevationFactor}
+          searchTarget={searchTarget}
         />
         <LayerSwitcher current={selected} onSelect={setSelected} />
         <TerrainToggle
@@ -106,8 +407,18 @@ export default function App() {
           <ElevationControl
             value={elevationFactor}
             onChange={setElevationFactor}
+            activeControl={activeControl}
+            onActivate={setActiveControl}
+            onDeactivate={deactivateControl}
           />
         )}
+        <PlaceSearch
+          onSelect={setSearchTarget}
+          is3dEnabled={is3dEnabled}
+          activeControl={activeControl}
+          onActivate={setActiveControl}
+          onDeactivate={deactivateControl}
+        />
       </div>
     </div>
   )
