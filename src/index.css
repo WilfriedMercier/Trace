@@ -7,6 +7,7 @@ body {
   display: flex;
   flex-direction: column;
   height: 100vh;
+  height: 100dvh;
 }
 
 .header {
@@ -18,6 +19,7 @@ body {
   --elevation-expanded-width: min(252px, calc(100vw - 150px));
   position: relative;
   flex: 1;
+  min-height: 0;
 }
 
 .map {
@@ -432,4 +434,96 @@ body {
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
   clip-path: inset(50%);
+}
+
+@media (max-width: 960px) {
+  .map-wrapper {
+    --elevation-expanded-width: min(252px, calc(100vw - 20px));
+  }
+
+  .terrain-toggle {
+    height: 44px;
+  }
+
+  .layer-switcher {
+    flex-direction: row;
+    gap: 4px;
+    padding: 0 4px;
+  }
+
+  .layer-switcher button {
+    min-height: 44px;
+    padding: 6px 8px;
+    font-size: 0.8rem;
+    white-space: nowrap;
+  }
+
+  .elevation-control {
+    top: 62px;
+    left: 10px;
+    width: 44px;
+    height: 44px;
+  }
+
+  .elevation-control.is-collapsed {
+    width: 44px;
+    height: 44px;
+  }
+
+  .elevation-icon {
+    flex-basis: 42px;
+    height: 42px;
+  }
+
+  .elevation-control:hover:not(.is-collapsed) ~ .place-search.is-3d,
+  .elevation-control:focus-within:not(.is-collapsed) ~ .place-search.is-3d {
+    --search-left: 10px;
+  }
+
+  .place-search {
+    --search-left: 10px;
+    top: 62px;
+    width: 44px;
+    height: 44px;
+  }
+
+  .place-search.is-3d {
+    --search-left: 10px;
+    top: 114px;
+  }
+
+  .elevation-control:hover:not(.is-collapsed) ~ .place-search.is-3d,
+  .elevation-control:focus-within:not(.is-collapsed) ~ .place-search.is-3d {
+    top: 138px;
+  }
+
+  .place-search-icon {
+    flex-basis: 42px;
+    height: 42px;
+  }
+
+  .place-search.is-collapsed {
+    width: 44px;
+    height: 44px;
+  }
+
+  .place-search-clear {
+    flex-basis: 40px;
+    width: 40px;
+    height: 40px;
+  }
+
+  .place-search-submit {
+    min-height: 40px;
+    padding: 6px 8px;
+  }
+
+  .elevation-reset {
+    width: 40px;
+    height: 40px;
+  }
+
+  .elevation-control input[type='range'] {
+    height: 32px;
+  }
 }
