@@ -4,10 +4,6 @@ const WMTS =
 
 const IGN_ATTRIBUTION = '<a href="https://cartes.gouv.fr">cartes.gouv.fr</a> © IGN'
 
-const WMTS_ELEVATION =
-  'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0' +
-  '&STYLE=normal&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}'
-
 export const baseLayers = {
   plan: {
     name: 'Plan IGN',
@@ -33,10 +29,11 @@ export const baseLayers = {
 
 export const terrainSource = {
   type: 'raster-dem',
-  tiles: [
-    WMTS_ELEVATION + '&LAYER=ELEVATION.ELEVATIONGRIDCOVERAGE.HIGHESTRES&FORMAT=image/x-bil32',
-  ],
+  tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
   tileSize: 256,
   maxzoom: 14,
-  attribution: IGN_ATTRIBUTION,
+  encoding: 'terrarium',
+  attribution: 'AWS Terrain Tiles',
 }
+
+export const TERRAIN_SOURCE_ID = 'terrain'

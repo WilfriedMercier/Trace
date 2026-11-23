@@ -12,9 +12,9 @@ Layers available:
 
 Attribution is displayed automatically ("cartes.gouv.fr © IGN").
 
-Since rendering is MapLibre GL (WebGL), 3D terrain can be added later by plugging
-an IGN elevation raster source (RGE ALTI, same WMTS endpoint) and calling
-`map.setTerrain(...)` — no library change needed.
+The map opens with 3D terrain enabled. Elevation comes from AWS Terrain Tiles
+(Terrarium-encoded raster DEM), rendered by MapLibre GL; pitch and navigation
+controls let you inspect the terrain.
 
 ## Run
 
