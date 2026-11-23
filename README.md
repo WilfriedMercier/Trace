@@ -12,9 +12,8 @@ Layers available:
 
 Attribution is displayed automatically ("cartes.gouv.fr © IGN").
 
-The map opens with 3D terrain enabled. Elevation comes from AWS Terrain Tiles
-(Terrarium-encoded raster DEM), rendered by MapLibre GL; pitch and navigation
-controls let you inspect the terrain.
+The map opens in 2D. Use the 2D/3D switch to enable terrain from AWS Terrain
+Tiles (Terrarium-encoded raster DEM); the map tilts when 3D is enabled.
 
 ## Run
 

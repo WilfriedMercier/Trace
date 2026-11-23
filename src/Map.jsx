@@ -21,7 +21,6 @@ function buildStyle() {
       paint: {},
       layout: { visibility: index === 0 ? 'visible' : 'none' },
     })),
-    terrain: { source: TERRAIN_SOURCE_ID, exaggeration: 1 },
   }
 }
 
@@ -31,18 +30,35 @@ function getExaggerationFromZoom(zoom) {
   return 2.0
 }
 
-export default function Map({ selected }) {
+export default function Map({ selected, is3dEnabled }) {
   const containerRef = useRef(null)
   const mapRef = useRef(null)
   const selectedRef = useRef(selected)
+  const is3dEnabledRef = useRef(is3dEnabled)
   const styleLoadedRef = useRef(false)
   const currentExaggerationRef = useRef(1)
   
   selectedRef.current = selected
+  is3dEnabledRef.current = is3dEnabled
+
+  const applyTerrain = useCallback((enabled) => {
+    const map = mapRef.current
+    if (!map || !styleLoadedRef.current) return
+
+    if (enabled) {
+      const exaggeration = getExaggerationFromZoom(map.getZoom())
+      currentExaggerationRef.current = exaggeration
+      map.setTerrain({ source: TERRAIN_SOURCE_ID, exaggeration })
+      map.easeTo({ pitch: 45, duration: 500 })
+    } else {
+      map.setTerrain(null)
+      map.easeTo({ pitch: 0, duration: 500 })
+    }
+  }, [])
 
   const handleZoom = useCallback(() => {
     const map = mapRef.current
-    if (!map || !styleLoadedRef.current) return
+    if (!map || !styleLoadedRef.current || !is3dEnabledRef.current) return
     
     const zoom = map.getZoom()
     const newExaggeration = getExaggerationFromZoom(zoom)
@@ -61,7 +77,7 @@ export default function Map({ selected }) {
       center: FRANCE_CENTER,
       zoom: FRANCE_ZOOM,
       maxZoom: 19,
-      pitch: 45,
+      pitch: 0,
       style: buildStyle(),
     })
     map.addControl(new NavigationControl(), 'bottom-right')
@@ -77,6 +93,7 @@ export default function Map({ selected }) {
           key === selected ? 'visible' : 'none',
         )
       })
+      applyTerrain(is3dEnabledRef.current)
     })
 
     map.on('zoom', handleZoom)
@@ -85,7 +102,7 @@ export default function Map({ selected }) {
       map.off('zoom', handleZoom)
       map.remove()
     }
-  }, [])
+  }, [applyTerrain])
 
   useEffect(() => {
     const map = mapRef.current
@@ -100,6 +117,10 @@ export default function Map({ selected }) {
       )
     })
   }, [selected])
+
+  useEffect(() => {
+    applyTerrain(is3dEnabled)
+  }, [applyTerrain, is3dEnabled])
 
   return (
     <div
