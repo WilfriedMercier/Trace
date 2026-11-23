@@ -21,6 +21,10 @@ The place search uses the Géoplateforme geocoding API
 (`https://data.geopf.fr/geocodage/search`), which is accessible without an API
 key.
 
+Rotate the map by holding **Shift** while scrolling on a trackpad. With a mouse,
+hold **Ctrl** and drag with the left button (or use the right button and drag).
+Regular scrolling continues to zoom the map.
+
 ## Run
 
 ```bash

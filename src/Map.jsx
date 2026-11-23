@@ -5,6 +5,7 @@ import { baseLayers, terrainSource, TERRAIN_SOURCE_ID } from './layers.js'
 
 const FRANCE_CENTER = [2.453485, 46.603354]
 const FRANCE_ZOOM = 6
+const TRACKPAD_ROTATION_RATE = 0.15
 
 function buildStyle() {
   const entries = Object.entries(baseLayers)
@@ -87,10 +88,39 @@ export default function Map({
       zoom: FRANCE_ZOOM,
       maxZoom: 19,
       pitch: 0,
+      dragRotate: true,
       style: buildStyle(),
     })
     map.addControl(new NavigationControl(), 'bottom-right')
     mapRef.current = map
+
+    const canvasContainer = map.getCanvasContainer()
+    const handleTrackpadRotation = (event) => {
+      if (!event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return
+
+      const delta =
+        Math.abs(event.deltaX) >= Math.abs(event.deltaY)
+          ? event.deltaX
+          : event.deltaY
+      if (delta === 0) return
+
+      event.preventDefault()
+      event.stopPropagation()
+
+      const deltaScale =
+        event.deltaMode === WheelEvent.DOM_DELTA_LINE
+          ? 40
+          : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+            ? map.getCanvas().clientHeight
+            : 1
+      map.setBearing(
+        map.getBearing() + delta * deltaScale * TRACKPAD_ROTATION_RATE,
+      )
+    }
+    canvasContainer.addEventListener('wheel', handleTrackpadRotation, {
+      capture: true,
+      passive: false,
+    })
 
     map.on('load', () => {
       styleLoadedRef.current = true
@@ -109,6 +139,7 @@ export default function Map({
 
     return () => {
       map.off('zoom', handleZoom)
+      canvasContainer.removeEventListener('wheel', handleTrackpadRotation, true)
       map.remove()
     }
   }, [applyTerrain])
