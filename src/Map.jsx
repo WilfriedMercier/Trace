@@ -132,9 +132,9 @@ function buildStyle() {
 }
 
 function getExaggerationFromZoom(zoom) {
-  if (zoom < 8) return 1.0
-  if (zoom < 12) return 1.5
-  return 2.0
+  if (zoom < 8) return 1.5
+  if (zoom < 12) return 2.0
+  return 2.5
 }
 
 export default function Map({
@@ -145,7 +145,6 @@ export default function Map({
   tracks,
   selectedTrack,
   centerTarget,
-  profileOpen,
   hoveredPoint,
 }) {
   const containerRef = useRef(null)
@@ -174,7 +173,7 @@ export default function Map({
         getExaggerationFromZoom(map.getZoom()) * elevationFactorRef.current
       currentExaggerationRef.current = exaggeration
       map.setTerrain({ source: TERRAIN_SOURCE_ID, exaggeration })
-      map.easeTo({ pitch: 45, duration: 500 })
+      map.easeTo({ pitch: 40, duration: 500 })
     } else {
       map.setTerrain(null)
       map.easeTo({ pitch: 0, duration: 500 })
@@ -419,7 +418,7 @@ export default function Map({
     }
 
     map.fitBounds(bounds, {
-      padding: profileOpen
+      padding: centerTarget.reserveProfileSpace
         ? {
             top: 48,
             right: 48,
@@ -430,7 +429,7 @@ export default function Map({
       maxZoom: 15,
       duration: 1000,
     })
-  }, [centerTarget, isMapReady, profileOpen, tracks])
+  }, [centerTarget, isMapReady, tracks])
 
   useEffect(() => {
     const map = mapRef.current

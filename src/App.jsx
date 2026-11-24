@@ -514,6 +514,10 @@ export default function App() {
     setActiveControl((active) => (active === control ? null : active))
   }
 
+  const centerOnTrack = (fileId) => {
+    setCenterTarget({ fileId, reserveProfileSpace: true })
+  }
+
   return (
     <div className="app">
       <header className="header">Cartes gouv</header>
@@ -526,7 +530,6 @@ export default function App() {
           tracks={tracks}
           selectedTrack={activeProfileTrack}
           centerTarget={centerTarget}
-          profileOpen={Boolean(activeProfileTrack)}
           hoveredPoint={hoveredPoint}
         />
         <LayerSwitcher current={selected} onSelect={setSelected} />
@@ -541,7 +544,7 @@ export default function App() {
             ])
           }}
           onCenterFile={(fileId) => {
-            setCenterTarget({ fileId })
+            centerOnTrack(fileId)
             setActiveProfileFileId(fileId)
             setHoveredPoint(null)
           }}
@@ -549,9 +552,7 @@ export default function App() {
         {activeProfileTrack && (
           <ElevationProfilePanel
             track={activeProfileTrack}
-            onCenter={() =>
-              setCenterTarget({ fileId: activeProfileTrack.fileId })
-            }
+            onCenter={() => centerOnTrack(activeProfileTrack.fileId)}
             onClose={() => {
               setActiveProfileFileId(null)
               setHoveredPoint(null)
