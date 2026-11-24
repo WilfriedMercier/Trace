@@ -524,6 +524,9 @@ export default function App() {
         {activeProfileTrack && (
           <ElevationProfilePanel
             track={activeProfileTrack}
+            onCenter={() =>
+              setCenterTarget({ fileId: activeProfileTrack.fileId })
+            }
             onClose={() => {
               setActiveProfileFileId(null)
               setHoveredPoint(null)

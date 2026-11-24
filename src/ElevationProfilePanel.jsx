@@ -50,6 +50,7 @@ function ProfileMetric({ label, value }) {
 export default function ElevationProfilePanel({
   track,
   onClose,
+  onCenter,
   onHoverPoint,
 }) {
   const chartRef = useRef(null)
@@ -204,9 +205,15 @@ export default function ElevationProfilePanel({
       <header className="elevation-profile-header">
         <div className="elevation-profile-heading">
           <h2 id="elevation-profile-title">Profil d’altitude</h2>
-          <span className="elevation-profile-track-name" title={trackName}>
+          <button
+            type="button"
+            className="elevation-profile-track-name"
+            title={`Recentrer la carte sur ${trackName}`}
+            aria-label={`Recentrer la carte sur ${trackName}`}
+            onClick={onCenter}
+          >
             {trackName}
-          </span>
+          </button>
         </div>
         <button
           type="button"
