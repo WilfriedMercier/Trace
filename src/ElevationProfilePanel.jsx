@@ -200,6 +200,7 @@ export default function ElevationProfilePanel({
   return (
     <section
       className={`elevation-profile-panel${showCompactTooltip ? ' has-compact-tooltip' : ''}`}
+      style={{ '--track-color': track.color ?? '#d12f2f' }}
       aria-labelledby="elevation-profile-title"
     >
       <header className="elevation-profile-header">

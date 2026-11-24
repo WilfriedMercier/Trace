@@ -5,6 +5,25 @@ import ElevationProfilePanel from './ElevationProfilePanel.jsx'
 import { baseLayers } from './layers.js'
 
 const GEOCODING_URL = 'https://data.geopf.fr/geocodage/search'
+const TRACK_COLORS = [
+  '#4e79a7',
+  '#f28e2b',
+  '#e15759',
+  '#76b7b2',
+  '#59a14f',
+  '#edc949',
+  '#af7aa1',
+  '#ff9da7',
+  '#9c755f',
+  '#bab0ab',
+]
+
+function getTrackColor(index) {
+  if (index < TRACK_COLORS.length) return TRACK_COLORS[index]
+
+  const hue = ((index - TRACK_COLORS.length) * 137.508 + 23) % 360
+  return `hsl(${hue}, 72%, 45%)`
+}
 
 function LayerSwitcher({ current, onSelect }) {
   const triggerRef = useRef(null)
@@ -512,9 +531,15 @@ export default function App() {
         />
         <LayerSwitcher current={selected} onSelect={setSelected} />
         <FileImportPanel
-          onFilesAdded={(loadedFiles) =>
-            setTracks((currentTracks) => [...currentTracks, ...loadedFiles])
-          }
+          onFilesAdded={(loadedFiles) => {
+            setTracks((currentTracks) => [
+              ...currentTracks,
+              ...loadedFiles.map((track, index) => ({
+                ...track,
+                color: getTrackColor(currentTracks.length + index),
+              })),
+            ])
+          }}
           onCenterFile={(fileId) => {
             setCenterTarget({ fileId })
             setActiveProfileFileId(fileId)

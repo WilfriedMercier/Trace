@@ -63,10 +63,10 @@ function createFlagImage(endpoint) {
 
   context.fillStyle = 'rgba(16, 24, 40, 0.25)'
   context.beginPath()
-  context.ellipse(22, 59, 13, 3.5, 0, 0, Math.PI * 2)
+  context.ellipse(32, 62, 12, 2, 0, 0, Math.PI * 2)
   context.fill()
 
-  const poleGradient = context.createLinearGradient(17, 0, 23, 0)
+  const poleGradient = context.createLinearGradient(29, 0, 35, 0)
   poleGradient.addColorStop(0, '#553a24')
   poleGradient.addColorStop(0.5, '#b99568')
   poleGradient.addColorStop(1, '#553a24')
@@ -74,20 +74,20 @@ function createFlagImage(endpoint) {
   context.lineWidth = 3
   context.lineCap = 'round'
   context.beginPath()
-  context.moveTo(20, 58)
-  context.lineTo(20, 9)
+  context.moveTo(32, 63)
+  context.lineTo(32, 9)
   context.stroke()
 
-  const flagGradient = context.createLinearGradient(20, 10, 52, 26)
+  const flagGradient = context.createLinearGradient(32, 10, 64, 26)
   flagGradient.addColorStop(0, lightColor)
   flagGradient.addColorStop(0.55, color)
   flagGradient.addColorStop(1, darkColor)
   context.fillStyle = flagGradient
   context.beginPath()
-  context.moveTo(21, 11)
-  context.bezierCurveTo(30, 8, 38, 17, 50, 14)
-  context.lineTo(46, 22)
-  context.bezierCurveTo(36, 27, 29, 18, 21, 22)
+  context.moveTo(33, 11)
+  context.bezierCurveTo(42, 8, 50, 17, 62, 14)
+  context.lineTo(58, 22)
+  context.bezierCurveTo(48, 27, 41, 18, 33, 22)
   context.closePath()
   context.fill()
   context.strokeStyle = darkColor
@@ -106,6 +106,7 @@ function getTrackFeatureCollection(tracks) {
         properties: {
           ...feature.properties,
           fileId: track.fileId,
+          color: track.color,
         },
       })),
     ),
@@ -256,7 +257,7 @@ export default function Map({
         type: 'line',
         source: TRACK_SOURCE_ID,
         paint: {
-          'line-color': '#d12f2f',
+          'line-color': ['coalesce', ['get', 'color'], '#d12f2f'],
           'line-width': 4,
           'line-opacity': 0.95,
         },
@@ -278,7 +279,7 @@ export default function Map({
         source: HOVERED_POINT_SOURCE_ID,
         paint: {
           'circle-radius': 8,
-          'circle-color': '#d12f2f',
+          'circle-color': ['coalesce', ['get', 'color'], '#d12f2f'],
           'circle-stroke-color': '#ffffff',
           'circle-stroke-width': 3,
         },
@@ -369,7 +370,9 @@ export default function Map({
         ? [
             {
               type: 'Feature',
-              properties: {},
+              properties: {
+                color: selectedTrack?.color ?? '#d12f2f',
+              },
               geometry: {
                 type: 'Point',
                 coordinates: hoveredPoint,
@@ -378,7 +381,7 @@ export default function Map({
           ]
         : [],
     })
-  }, [hoveredPoint, isMapReady])
+  }, [hoveredPoint, isMapReady, selectedTrack?.color])
 
   useEffect(() => {
     if (!isMapReady) return
@@ -420,10 +423,7 @@ export default function Map({
         ? {
             top: 48,
             right: 48,
-            bottom: Math.min(
-              300,
-              map.getContainer().clientHeight * 0.45,
-            ) + 32,
+            bottom: Math.min(300, map.getContainer().clientHeight * 0.45),
             left: 48,
           }
         : 48,

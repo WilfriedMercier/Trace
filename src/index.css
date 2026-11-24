@@ -1058,12 +1058,13 @@ body {
 }
 
 .elevation-profile-area {
-  fill: rgba(209, 47, 47, 0.12);
+  fill: var(--track-color);
+  fill-opacity: 0.12;
 }
 
 .elevation-profile-line {
   fill: none;
-  stroke: #d12f2f;
+  stroke: var(--track-color);
   stroke-linecap: round;
   stroke-linejoin: round;
   stroke-width: 2.5;
@@ -1071,13 +1072,13 @@ body {
 }
 
 .elevation-profile-cursor line {
-  stroke: #d12f2f;
+  stroke: var(--track-color);
   stroke-dasharray: 4 3;
   stroke-width: 1.5;
 }
 
 .elevation-profile-cursor circle {
-  fill: #d12f2f;
+  fill: var(--track-color);
   stroke: white;
   stroke-width: 2;
   vector-effect: non-scaling-stroke;
