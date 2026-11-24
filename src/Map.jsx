@@ -15,6 +15,87 @@ const TRACK_SOURCE_ID = 'imported-tracks'
 const TRACK_LAYER_ID = 'imported-tracks-line'
 const HOVERED_POINT_SOURCE_ID = 'hovered-track-point'
 const HOVERED_POINT_LAYER_ID = 'hovered-track-point-marker'
+const TRACK_FLAG_SOURCE_ID = 'selected-track-flags'
+const TRACK_FLAG_LAYER_ID = 'selected-track-flag-markers'
+const START_FLAG_IMAGE_ID = 'track-start-flag'
+const END_FLAG_IMAGE_ID = 'track-end-flag'
+
+function getTrackEndpoints(track) {
+  const features = track?.geojson.features ?? []
+  const firstCoordinates = features[0]?.geometry.coordinates
+  const lastCoordinates = features.at(-1)?.geometry.coordinates
+  const start = firstCoordinates?.[0]
+  const end = lastCoordinates?.at(-1)
+
+  if (!start || !end) return []
+
+  return [
+    { endpoint: 'start', position: start },
+    { endpoint: 'end', position: end },
+  ]
+}
+
+function getTrackFlagFeatureCollection(track) {
+  return {
+    type: 'FeatureCollection',
+    features: getTrackEndpoints(track).map(({ endpoint, position }) => ({
+      type: 'Feature',
+      properties: { endpoint },
+      geometry: {
+        type: 'Point',
+        coordinates: [position[0], position[1]],
+      },
+    })),
+  }
+}
+
+function createFlagImage(endpoint) {
+  const canvas = document.createElement('canvas')
+  canvas.width = 64
+  canvas.height = 64
+  const context = canvas.getContext('2d')
+  if (!context) throw new Error('Impossible de créer l’icône du drapeau.')
+
+  const isStart = endpoint === 'start'
+  const color = isStart ? '#218c55' : '#d12f2f'
+  const lightColor = isStart ? '#77d79c' : '#ff9090'
+  const darkColor = isStart ? '#145b37' : '#8f1f1f'
+
+  context.fillStyle = 'rgba(16, 24, 40, 0.25)'
+  context.beginPath()
+  context.ellipse(22, 59, 13, 3.5, 0, 0, Math.PI * 2)
+  context.fill()
+
+  const poleGradient = context.createLinearGradient(17, 0, 23, 0)
+  poleGradient.addColorStop(0, '#553a24')
+  poleGradient.addColorStop(0.5, '#b99568')
+  poleGradient.addColorStop(1, '#553a24')
+  context.strokeStyle = poleGradient
+  context.lineWidth = 3
+  context.lineCap = 'round'
+  context.beginPath()
+  context.moveTo(20, 58)
+  context.lineTo(20, 9)
+  context.stroke()
+
+  const flagGradient = context.createLinearGradient(20, 10, 52, 26)
+  flagGradient.addColorStop(0, lightColor)
+  flagGradient.addColorStop(0.55, color)
+  flagGradient.addColorStop(1, darkColor)
+  context.fillStyle = flagGradient
+  context.beginPath()
+  context.moveTo(21, 11)
+  context.bezierCurveTo(30, 8, 38, 17, 50, 14)
+  context.lineTo(46, 22)
+  context.bezierCurveTo(36, 27, 29, 18, 21, 22)
+  context.closePath()
+  context.fill()
+  context.strokeStyle = darkColor
+  context.lineWidth = 1
+  context.stroke()
+
+  return context.getImageData(0, 0, canvas.width, canvas.height)
+}
 
 function getTrackFeatureCollection(tracks) {
   return {
@@ -61,6 +142,7 @@ export default function Map({
   elevationFactor,
   searchTarget,
   tracks,
+  selectedTrack,
   centerTarget,
   profileOpen,
   hoveredPoint,
@@ -73,12 +155,14 @@ export default function Map({
   const styleLoadedRef = useRef(false)
   const currentExaggerationRef = useRef(1)
   const tracksRef = useRef(tracks)
+  const selectedTrackRef = useRef(selectedTrack)
   const [isMapReady, setIsMapReady] = useState(false)
   
   selectedRef.current = selected
   is3dEnabledRef.current = is3dEnabled
   elevationFactorRef.current = elevationFactor
   tracksRef.current = tracks
+  selectedTrackRef.current = selectedTrack
 
   const applyTerrain = useCallback((enabled) => {
     const map = mapRef.current
@@ -199,6 +283,36 @@ export default function Map({
           'circle-stroke-width': 3,
         },
       })
+      map.addImage(START_FLAG_IMAGE_ID, createFlagImage('start'), {
+        pixelRatio: 2,
+      })
+      map.addImage(END_FLAG_IMAGE_ID, createFlagImage('end'), {
+        pixelRatio: 2,
+      })
+      map.addSource(TRACK_FLAG_SOURCE_ID, {
+        type: 'geojson',
+        data: getTrackFlagFeatureCollection(selectedTrackRef.current),
+      })
+      map.addLayer({
+        id: TRACK_FLAG_LAYER_ID,
+        type: 'symbol',
+        source: TRACK_FLAG_SOURCE_ID,
+        layout: {
+          'icon-image': [
+            'match',
+            ['get', 'endpoint'],
+            'start',
+            START_FLAG_IMAGE_ID,
+            END_FLAG_IMAGE_ID,
+          ],
+          'icon-anchor': 'bottom',
+          'icon-size': 1.2,
+          'icon-allow-overlap': true,
+          'icon-ignore-placement': true,
+          'icon-pitch-alignment': 'viewport',
+          'icon-rotation-alignment': 'viewport',
+        },
+      })
       applyTerrain(is3dEnabledRef.current)
       setIsMapReady(true)
     })
@@ -265,6 +379,15 @@ export default function Map({
         : [],
     })
   }, [hoveredPoint, isMapReady])
+
+  useEffect(() => {
+    if (!isMapReady) return
+
+    const map = mapRef.current
+    map?.getSource(TRACK_FLAG_SOURCE_ID)?.setData(
+      getTrackFlagFeatureCollection(selectedTrack),
+    )
+  }, [isMapReady, selectedTrack])
 
   useEffect(() => {
     if (!isMapReady || !centerTarget) return

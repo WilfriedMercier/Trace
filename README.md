@@ -46,6 +46,8 @@ shows distance, remaining distance, elevation, cumulative ascent/descent, and
 the corresponding point on the map. The desktop tooltip stays opposite the
 cursor, while touch or narrow-screen input shows a compact summary above the
 graph. On touch, tapping outside the graph hides the summary.
+Only the active track displays shaded start and finish flags; they remain
+visible when the map is tilted into 3D.
 
 The interface adapts to phone and tablet screens. MapLibre's touch gestures
 support panning, pinch zooming, and rotation.

@@ -254,12 +254,12 @@ export default function FileImportPanel({ onFilesAdded, onCenterFile }) {
             height="22"
             fill="none"
             stroke="currentColor"
-            strokeWidth="1.8"
+            strokeWidth="1.7"
             strokeLinecap="round"
             strokeLinejoin="round"
           >
-            <path d="M12 16V4m0 0L7 9m5-5 5 5" />
-            <path d="M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4" />
+            <circle cx="14" cy="4" r="2" />
+            <path d="m12 7.5 2.5-.8 2.4 2.4 2.2.7M12 7.5l-2 4.2 3 2.3M13 14l-2.5 3.8L8 20m5-6 3 2.3 1.5 3.7M8 11.7l-2.2 8M19 11.7l1.4 8" />
           </svg>
         )}
       </button>

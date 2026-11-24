@@ -116,10 +116,11 @@ function TerrainToggle({ is3dEnabled, onToggle }) {
       aria-pressed={is3dEnabled}
       onMouseEnter={() => setIsPreviewing(true)}
       onMouseLeave={() => setIsPreviewing(false)}
-      onClick={() => {
+      onClick={(event) => {
         setIsPreviewing(false)
         setIsAnimating(true)
         onToggle(!is3dEnabled)
+        if (event.detail > 0) event.currentTarget.blur()
       }}
     >
       <span className="terrain-toggle-mode" aria-hidden="true">
@@ -504,6 +505,7 @@ export default function App() {
           elevationFactor={elevationFactor}
           searchTarget={searchTarget}
           tracks={tracks}
+          selectedTrack={activeProfileTrack}
           centerTarget={centerTarget}
           profileOpen={Boolean(activeProfileTrack)}
           hoveredPoint={hoveredPoint}
