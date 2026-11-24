@@ -951,7 +951,7 @@ body {
   height: 38px;
   box-sizing: border-box;
   align-items: center;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 4px;
   padding: 6px 8px;
   border-radius: 8px;

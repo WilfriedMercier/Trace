@@ -1,4 +1,6 @@
 const EARTH_RADIUS_METERS = 6371008.8
+const SMOOTHED_SAMPLE_INTERVAL_METERS = 5
+const SMOOTHING_WINDOW_METERS = 10
 
 function getHorizontalDistance(first, second) {
   const radians = Math.PI / 180
@@ -17,6 +19,37 @@ function getHorizontalDistance(first, second) {
     EARTH_RADIUS_METERS *
     Math.asin(Math.min(1, Math.sqrt(haversine)))
   )
+}
+
+function interpolateElevation(profile, distance) {
+  let lower = 0
+  let upper = profile.length - 1
+
+  while (lower < upper) {
+    const middle = Math.floor((lower + upper) / 2)
+    if (profile[middle].distance < distance) {
+      lower = middle + 1
+    } else {
+      upper = middle
+    }
+  }
+
+  while (
+    lower + 1 < profile.length &&
+    profile[lower + 1].distance === distance
+  ) {
+    lower += 1
+  }
+
+  const second = profile[lower]
+  if (second.distance === distance || lower === 0) return second.elevation
+
+  const first = profile[lower - 1]
+  const distanceSpan = second.distance - first.distance
+  if (distanceSpan <= 0) return second.elevation
+
+  const ratio = (distance - first.distance) / distanceSpan
+  return first.elevation + (second.elevation - first.elevation) * ratio
 }
 
 export function buildElevationProfile(track) {
@@ -48,4 +81,77 @@ export function buildElevationProfile(track) {
   })
 
   return samples
+}
+
+function buildSmoothedElevationProfile(profile) {
+  if (profile.length < 2) {
+    return profile.map(({ distance, elevation }) => ({ distance, elevation }))
+  }
+
+  const totalDistance = profile.at(-1).distance
+  if (totalDistance <= 0) {
+    return profile.map(({ distance, elevation }) => ({ distance, elevation }))
+  }
+
+  const intervalCount = Math.max(
+    1,
+    Math.ceil(totalDistance / SMOOTHED_SAMPLE_INTERVAL_METERS),
+  )
+  const sampleInterval = totalDistance / intervalCount
+  const resampledProfile = Array.from(
+    { length: intervalCount + 1 },
+    (_, index) => {
+      const distance =
+        index === intervalCount ? totalDistance : index * sampleInterval
+      return {
+        distance,
+        elevation: interpolateElevation(profile, distance),
+      }
+    },
+  )
+  const radius = Math.max(
+    1,
+    Math.round(SMOOTHING_WINDOW_METERS / (2 * sampleInterval)),
+  )
+  const elevationPrefixSums = [0]
+
+  resampledProfile.forEach((sample) => {
+    elevationPrefixSums.push(elevationPrefixSums.at(-1) + sample.elevation)
+  })
+
+  return resampledProfile.map((sample, index) => {
+    const firstIndex = Math.max(0, index - radius)
+    const lastIndex = Math.min(resampledProfile.length - 1, index + radius)
+    if (firstIndex !== index - radius || lastIndex !== index + radius) {
+      return sample
+    }
+
+    const elevationSum =
+      elevationPrefixSums[lastIndex + 1] - elevationPrefixSums[firstIndex]
+
+    return {
+      distance: sample.distance,
+      elevation: elevationSum / (lastIndex - firstIndex + 1),
+    }
+  })
+}
+
+export function buildLocalGradeProfile(profile) {
+  const smoothedProfile = buildSmoothedElevationProfile(profile)
+
+  return smoothedProfile.map((sample, index) => {
+    const first = smoothedProfile[Math.max(0, index - 1)]
+    const last =
+      smoothedProfile[Math.min(smoothedProfile.length - 1, index + 1)]
+    const horizontalDistance = last.distance - first.distance
+    const gradePercent =
+      horizontalDistance > 0
+        ? ((last.elevation - first.elevation) / horizontalDistance) * 100
+        : 0
+
+    return {
+      distance: sample.distance,
+      gradePercent,
+    }
+  })
 }

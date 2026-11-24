@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { buildElevationProfile } from './elevationProfile.js'
+import { buildElevationProfile, buildLocalGradeProfile } from './elevationProfile.js'
 
 const CHART_MARGIN = { top: 14, right: 16, bottom: 30, left: 48 }
 const INITIAL_CHART_SIZE = { width: 1000, height: 190 }
@@ -16,6 +16,11 @@ function formatDistanceTick(distance, isEnd) {
 
 function formatElevation(elevation) {
   return `${Math.round(elevation)} m`
+}
+
+function formatGrade(gradePercent) {
+  const sign = gradePercent > 0 ? '+' : ''
+  return `${sign}${gradePercent.toFixed(1)}%`
 }
 
 function getClosestSample(samples, distance) {
@@ -59,6 +64,10 @@ export default function ElevationProfilePanel({
   const [pointerPosition, setPointerPosition] = useState(null)
   const [isTouchInput, setIsTouchInput] = useState(false)
   const profile = useMemo(() => buildElevationProfile(track), [track])
+  const localGradeProfile = useMemo(
+    () => buildLocalGradeProfile(profile),
+    [profile],
+  )
   const totalDistance = profile.at(-1)?.distance ?? 0
   const elevationRange = profile.reduce(
     (range, sample) => ({
@@ -124,6 +133,12 @@ export default function ElevationProfilePanel({
     hoveredIndex === null ? null : profile[hoveredIndex]
   const hoveredChartPoint =
     hoveredIndex === null ? null : chartPoints[hoveredIndex]
+  const hoveredGrade =
+    hoveredSample && localGradeProfile.length > 0
+      ? localGradeProfile[
+          getClosestSample(localGradeProfile, hoveredSample.distance)
+        ].gradePercent
+      : 0
   const isCompactTooltip =
     isTouchInput || chartSize.width <= COMPACT_TOOLTIP_MAX_WIDTH
   const showCompactTooltip = isCompactTooltip && hoveredSample !== null
@@ -262,6 +277,10 @@ export default function ElevationProfilePanel({
             label="D− cum."
             value={formatElevation(hoveredSample.descent)}
           />
+          <ProfileMetric
+            label="Pente"
+            value={formatGrade(hoveredGrade)}
+          />
         </div>
       )}
 
@@ -365,6 +384,10 @@ export default function ElevationProfilePanel({
             <ProfileMetric
               label="D− cumulé"
               value={formatElevation(hoveredSample.descent)}
+            />
+            <ProfileMetric
+              label="Pente locale (10 m)"
+              value={formatGrade(hoveredGrade)}
             />
           </div>
         )}
