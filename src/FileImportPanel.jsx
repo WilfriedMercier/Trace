@@ -1,4 +1,5 @@
 import { useId, useRef, useState } from 'react'
+import { parseTrackFile } from './trackFiles.js'
 
 const ACCEPTED_FILE_TYPES = /\.(geojson|json|gpx)$/i
 const FILE_NAME_COLLATOR = new Intl.Collator('fr', {
@@ -47,10 +48,12 @@ function fuzzyMatchesName(name, query) {
   return false
 }
 
-export default function FileImportPanel() {
+export default function FileImportPanel({ onFilesAdded, onCenterFile }) {
   const listId = useId()
   const fileInputRef = useRef(null)
   const draggedFileRef = useRef(null)
+  const fileNamesRef = useRef(new Set())
+  const processingNamesRef = useRef(new Set())
   const [isOpen, setIsOpen] = useState(false)
   const [isDragging, setIsDragging] = useState(false)
   const [files, setFiles] = useState([])
@@ -60,35 +63,49 @@ export default function FileImportPanel() {
   const [dropTarget, setDropTarget] = useState(null)
   const [error, setError] = useState('')
 
-  const addFiles = (fileList) => {
+  const addFiles = async (fileList) => {
     const incomingFiles = Array.from(fileList)
     if (incomingFiles.length === 0) return
 
-    const validFiles = incomingFiles.filter((file) =>
-      ACCEPTED_FILE_TYPES.test(file.name),
-    )
+    const messages = []
+    const loadedFiles = []
 
-    setFiles((currentFiles) => {
-      const existingNames = new Set(
-        currentFiles.map((fileName) => fileName.toLocaleLowerCase()),
-      )
-      const newFiles = []
+    for (const file of incomingFiles) {
+      if (!ACCEPTED_FILE_TYPES.test(file.name)) {
+        messages.push(`${file.name} : choisissez un fichier GeoJSON ou GPX.`)
+        continue
+      }
 
-      validFiles.forEach((file) => {
-        const key = file.name.toLocaleLowerCase()
-        if (existingNames.has(key)) return
+      const fileId = file.name.toLocaleLowerCase()
+      if (
+        fileNamesRef.current.has(fileId) ||
+        processingNamesRef.current.has(fileId)
+      ) {
+        continue
+      }
 
-        existingNames.add(key)
-        newFiles.push(file.name)
-      })
+      processingNamesRef.current.add(fileId)
+      try {
+        const geojson = await parseTrackFile(file)
+        fileNamesRef.current.add(fileId)
+        loadedFiles.push({ fileId, fileName: file.name, geojson })
+      } catch (fileError) {
+        messages.push(
+          `${file.name} : ${fileError instanceof Error ? fileError.message : 'fichier corrompu.'}`,
+        )
+      } finally {
+        processingNamesRef.current.delete(fileId)
+      }
+    }
 
-      return [...currentFiles, ...newFiles]
-    })
-    setError(
-      validFiles.length === incomingFiles.length
-        ? ''
-        : 'Choisissez des fichiers GeoJSON ou GPX.',
-    )
+    if (loadedFiles.length > 0) {
+      setFiles((currentFiles) => [
+        ...currentFiles,
+        ...loadedFiles.map(({ fileName }) => fileName),
+      ])
+      onFilesAdded(loadedFiles)
+    }
+    setError(messages.join(' '))
   }
 
   const handleFileChange = (event) => {
@@ -355,6 +372,32 @@ export default function FileImportPanel() {
                     <span className="file-import-file-name" title={fileName}>
                       {displayName}
                     </span>
+                    <button
+                      type="button"
+                      className="file-import-center"
+                      aria-label={`Centrer la carte sur ${displayName}`}
+                      title={`Centrer la carte sur ${displayName}`}
+                      onClick={() => {
+                        onCenterFile(key)
+                        setIsOpen(false)
+                      }}
+                    >
+                      <svg
+                        aria-hidden="true"
+                        viewBox="0 0 24 24"
+                        width="18"
+                        height="18"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <circle cx="12" cy="12" r="8" />
+                        <circle cx="12" cy="12" r="2" />
+                        <path d="M12 2v3m0 14v3M2 12h3m14 0h3" />
+                      </svg>
+                    </button>
                     <button
                       type="button"
                       className="file-import-details-toggle"

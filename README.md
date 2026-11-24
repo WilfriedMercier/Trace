@@ -22,11 +22,18 @@ The place search uses the Géoplateforme geocoding API
 key.
 
 The right-side import panel accepts multiple GeoJSON and GPX files by file
-picker or drag-and-drop. Duplicate filenames are ignored; the panel lists files
-without their extensions. The list can be reordered by dragging, sorted
-alphabetically (A → Z, Z → A, or unsorted), and filtered with an
-accent-insensitive fuzzy search. File parsing and map integration are not
-implemented yet.
+picker or drag-and-drop. GeoJSON `LineString`/`MultiLineString` features,
+`MultiPoint` geometries, ordered collections of `Point` features, and GPX
+tracks/routes are supported when every point has valid longitude, latitude,
+and elevation values. Feature collections with separate waypoint `Point`s and
+route `LineString`s are supported; when elevations are stored in the
+`data.elevationData` profile, those samples are paired with `profileLngLats` to
+build the path. Invalid files display an error and are not added. Loaded paths
+are drawn on the map, and each file has a control to fit the map to its entire
+path. Duplicate filenames are ignored; the panel lists files without their
+extensions. The list can be reordered by dragging, sorted alphabetically
+(A → Z, Z → A, or unsorted), and filtered with an accent-insensitive fuzzy
+search.
 
 The interface adapts to phone and tablet screens. MapLibre's touch gestures
 support panning, pinch zooming, and rotation.

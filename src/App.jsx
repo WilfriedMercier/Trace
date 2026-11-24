@@ -393,6 +393,8 @@ export default function App() {
   const [elevationFactor, setElevationFactor] = useState(1)
   const [searchTarget, setSearchTarget] = useState(null)
   const [activeControl, setActiveControl] = useState(null)
+  const [tracks, setTracks] = useState([])
+  const [centerTarget, setCenterTarget] = useState(null)
 
   const handleTerrainToggle = (enabled) => {
     if (enabled) setElevationFactor(1)
@@ -413,9 +415,18 @@ export default function App() {
           is3dEnabled={is3dEnabled}
           elevationFactor={elevationFactor}
           searchTarget={searchTarget}
+          tracks={tracks}
+          centerTarget={centerTarget}
         />
         <LayerSwitcher current={selected} onSelect={setSelected} />
-        <FileImportPanel />
+        <FileImportPanel
+          onFilesAdded={(loadedFiles) =>
+            setTracks((currentTracks) => [...currentTracks, ...loadedFiles])
+          }
+          onCenterFile={(fileId) => {
+            setCenterTarget({ fileId })
+          }}
+        />
         <TerrainToggle
           is3dEnabled={is3dEnabled}
           onToggle={handleTerrainToggle}

@@ -726,6 +726,7 @@ body {
   font-size: 0.9rem;
 }
 
+.file-import-center,
 .file-import-details-toggle {
   display: grid;
   width: 36px;
@@ -740,10 +741,12 @@ body {
   cursor: pointer;
 }
 
+.file-import-center:hover,
 .file-import-details-toggle:hover {
   background: #f2f4f7;
 }
 
+.file-import-center:focus-visible,
 .file-import-details-toggle:focus-visible {
   outline: 2px solid #0b57d0;
 }

@@ -1,11 +1,33 @@
 import { useEffect, useRef, useCallback, useState } from 'react'
-import { Map as MapLibreMap, NavigationControl, setWorkerUrl } from 'maplibre-gl'
+import {
+  LngLatBounds,
+  Map as MapLibreMap,
+  NavigationControl,
+  setWorkerUrl,
+} from 'maplibre-gl'
 import MapLibreWorker from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import { baseLayers, terrainSource, TERRAIN_SOURCE_ID } from './layers.js'
 
 const FRANCE_CENTER = [2.453485, 46.603354]
 const FRANCE_ZOOM = 6
 const TRACKPAD_ROTATION_RATE = 0.15
+const TRACK_SOURCE_ID = 'imported-tracks'
+const TRACK_LAYER_ID = 'imported-tracks-line'
+
+function getTrackFeatureCollection(tracks) {
+  return {
+    type: 'FeatureCollection',
+    features: tracks.flatMap((track) =>
+      track.geojson.features.map((feature) => ({
+        ...feature,
+        properties: {
+          ...feature.properties,
+          fileId: track.fileId,
+        },
+      })),
+    ),
+  }
+}
 
 function buildStyle() {
   const entries = Object.entries(baseLayers)
@@ -36,6 +58,8 @@ export default function Map({
   is3dEnabled,
   elevationFactor,
   searchTarget,
+  tracks,
+  centerTarget,
 }) {
   const containerRef = useRef(null)
   const mapRef = useRef(null)
@@ -44,10 +68,13 @@ export default function Map({
   const elevationFactorRef = useRef(elevationFactor)
   const styleLoadedRef = useRef(false)
   const currentExaggerationRef = useRef(1)
+  const tracksRef = useRef(tracks)
+  const [isMapReady, setIsMapReady] = useState(false)
   
   selectedRef.current = selected
   is3dEnabledRef.current = is3dEnabled
   elevationFactorRef.current = elevationFactor
+  tracksRef.current = tracks
 
   const applyTerrain = useCallback((enabled) => {
     const map = mapRef.current
@@ -132,7 +159,26 @@ export default function Map({
           key === selected ? 'visible' : 'none',
         )
       })
+      map.addSource(TRACK_SOURCE_ID, {
+        type: 'geojson',
+        data: getTrackFeatureCollection(tracksRef.current),
+      })
+      map.addLayer({
+        id: TRACK_LAYER_ID,
+        type: 'line',
+        source: TRACK_SOURCE_ID,
+        paint: {
+          'line-color': '#d12f2f',
+          'line-width': 4,
+          'line-opacity': 0.95,
+        },
+        layout: {
+          'line-cap': 'round',
+          'line-join': 'round',
+        },
+      })
       applyTerrain(is3dEnabledRef.current)
+      setIsMapReady(true)
     })
 
     map.on('zoom', handleZoom)
@@ -171,6 +217,45 @@ export default function Map({
     currentExaggerationRef.current = exaggeration
     map.setTerrain({ source: TERRAIN_SOURCE_ID, exaggeration })
   }, [elevationFactor, is3dEnabled])
+
+  useEffect(() => {
+    if (!isMapReady) return
+    const source = mapRef.current?.getSource(TRACK_SOURCE_ID)
+    source?.setData(getTrackFeatureCollection(tracks))
+  }, [isMapReady, tracks])
+
+  useEffect(() => {
+    if (!isMapReady || !centerTarget) return
+    const map = mapRef.current
+    if (!map) return
+
+    const bounds = new LngLatBounds()
+    tracks
+      .filter((track) => track.fileId === centerTarget.fileId)
+      .flatMap((track) => track.geojson.features)
+      .forEach((feature) => {
+        feature.geometry.coordinates.forEach((position) => {
+          bounds.extend([position[0], position[1]])
+        })
+      })
+
+    if (bounds.isEmpty()) return
+
+    const southWest = bounds.getSouthWest()
+    const northEast = bounds.getNorthEast()
+    if (southWest.lng === northEast.lng) {
+      bounds.extend([southWest.lng + 0.0001, southWest.lat])
+    }
+    if (southWest.lat === northEast.lat) {
+      bounds.extend([southWest.lng, southWest.lat + 0.0001])
+    }
+
+    map.fitBounds(bounds, {
+      padding: 48,
+      maxZoom: 15,
+      duration: 1000,
+    })
+  }, [centerTarget, isMapReady, tracks])
 
   useEffect(() => {
     const map = mapRef.current
