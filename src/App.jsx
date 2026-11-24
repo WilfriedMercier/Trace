@@ -6,17 +6,87 @@ import { baseLayers } from './layers.js'
 const GEOCODING_URL = 'https://data.geopf.fr/geocodage/search'
 
 function LayerSwitcher({ current, onSelect }) {
+  const triggerRef = useRef(null)
+  const [isHovered, setIsHovered] = useState(false)
+  const [isPinnedOpen, setIsPinnedOpen] = useState(false)
+  const isOpen = isHovered || isPinnedOpen
+
+  const closeMenu = () => {
+    setIsHovered(false)
+    setIsPinnedOpen(false)
+  }
+
   return (
-    <div className="layer-switcher">
-      {Object.entries(baseLayers).map(([key, layer]) => (
-        <button
-          key={key}
-          className={key === current ? 'active' : ''}
-          onClick={() => onSelect(key)}
+    <div
+      className={`layer-switcher${isOpen ? ' is-open' : ''}`}
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={(event) => {
+        if (
+          event.relatedTarget instanceof Node &&
+          event.currentTarget.contains(event.relatedTarget)
+        ) {
+          return
+        }
+        setIsHovered(false)
+        setIsPinnedOpen(false)
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') {
+          closeMenu()
+          triggerRef.current?.focus()
+        }
+      }}
+    >
+      <button
+        ref={triggerRef}
+        type="button"
+        className="layer-switcher-trigger"
+        aria-label={`Changer le fond de carte (actuel : ${baseLayers[current].name})`}
+        aria-expanded={isOpen}
+        aria-controls="layer-switcher-menu"
+        onClick={() =>
+          setIsPinnedOpen((open) => (isHovered ? true : !open))
+        }
+      >
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 24 24"
+          width="22"
+          height="22"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
         >
-          {layer.name}
-        </button>
-      ))}
+          <path d="m12 3 9 5-9 5-9-5 9-5Z" />
+          <path d="m3 12 9 5 9-5M3 16l9 5 9-5" />
+        </svg>
+      </button>
+      <div
+        id="layer-switcher-menu"
+        className="layer-switcher-menu"
+        role="group"
+        aria-label="Fonds de carte disponibles"
+        aria-hidden={!isOpen}
+      >
+        {Object.entries(baseLayers).map(([key, layer]) => (
+          <button
+            key={key}
+            type="button"
+            className={`layer-switcher-option${key === current ? ' active' : ''}`}
+            aria-pressed={key === current}
+            onClick={() => {
+              onSelect(key)
+              closeMenu()
+              triggerRef.current?.focus()
+            }}
+          >
+            <img className="layer-switcher-preview" src={layer.preview} alt="" />
+            <span>{layer.name}</span>
+          </button>
+        ))}
+      </div>
     </div>
   )
 }

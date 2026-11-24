@@ -1,15 +1,34 @@
-const WMTS =
-  'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0' +
-  '&STYLE=normal&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}'
+const WMTS_ENDPOINT =
+  'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0'
 
 const IGN_ATTRIBUTION = '<a href="https://cartes.gouv.fr">cartes.gouv.fr</a> © IGN'
+
+function getTileUrl(layer, format, style = 'normal', matrixSet = 'PM') {
+  return (
+    `${WMTS_ENDPOINT}&STYLE=${style}&TILEMATRIXSET=${matrixSet}` +
+    `&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&LAYER=${layer}&FORMAT=${format}`
+  )
+}
+
+function getPreviewUrl(layer, format, style = 'normal', matrixSet = 'PM') {
+  return (
+    `${WMTS_ENDPOINT}&STYLE=${style}&TILEMATRIXSET=${matrixSet}` +
+    `&TILEMATRIX=8&TILEROW=90&TILECOL=129&LAYER=${layer}&FORMAT=${format}`
+  )
+}
 
 export const baseLayers = {
   plan: {
     name: 'Plan IGN',
+    preview: getPreviewUrl(
+      'GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2',
+      'image/png',
+    ),
     source: {
       type: 'raster',
-      tiles: [WMTS + '&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&FORMAT=image/png'],
+      tiles: [
+        getTileUrl('GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2', 'image/png'),
+      ],
       tileSize: 256,
       maxzoom: 19,
       attribution: IGN_ATTRIBUTION,
@@ -17,11 +36,82 @@ export const baseLayers = {
   },
   satellite: {
     name: 'Satellite',
+    preview: getPreviewUrl(
+      'ORTHOIMAGERY.ORTHOPHOTOS',
+      'image/jpeg',
+    ),
     source: {
       type: 'raster',
-      tiles: [WMTS + '&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&FORMAT=image/jpeg'],
+      tiles: [getTileUrl('ORTHOIMAGERY.ORTHOPHOTOS', 'image/jpeg')],
       tileSize: 256,
       maxzoom: 19,
+      attribution: IGN_ATTRIBUTION,
+    },
+  },
+  planHd: {
+    name: 'Plan IGN HD',
+    preview: getPreviewUrl(
+      'IGNF_PLAN-IGN-HD',
+      'image/jpeg',
+      'PLAN-IGN-HD',
+      'PM_6_18',
+    ),
+    source: {
+      type: 'raster',
+      tiles: [
+        getTileUrl(
+          'IGNF_PLAN-IGN-HD',
+          'image/jpeg',
+          'PLAN-IGN-HD',
+          'PM_6_18',
+        ),
+      ],
+      tileSize: 256,
+      minzoom: 6,
+      maxzoom: 18,
+      attribution: IGN_ATTRIBUTION,
+    },
+  },
+  scanRegional: {
+    name: 'Scan Régional',
+    preview: getPreviewUrl(
+      'IGNF_CARTES_SCAN-REGIONAL',
+      'image/jpeg',
+      'SCANREG',
+      'PM_0_12',
+    ),
+    source: {
+      type: 'raster',
+      tiles: [
+        getTileUrl(
+          'IGNF_CARTES_SCAN-REGIONAL',
+          'image/jpeg',
+          'SCANREG',
+          'PM_0_12',
+        ),
+      ],
+      tileSize: 256,
+      minzoom: 0,
+      maxzoom: 12,
+      attribution: IGN_ATTRIBUTION,
+    },
+  },
+  mntBdAlti: {
+    name: 'MNT BD ALTI (relief)',
+    preview: getPreviewUrl(
+      'ELEVATION.SLOPES',
+      'image/jpeg',
+      'normal',
+      'PM_6_14',
+    ),
+    source: {
+      type: 'raster',
+      tiles: [
+        getTileUrl('ELEVATION.SLOPES', 'image/jpeg', 'normal', 'PM_6_14'),
+      ],
+      tileSize: 256,
+      minzoom: 6,
+      maxzoom: 14,
       attribution: IGN_ATTRIBUTION,
     },
   },
