@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import Map from './Map.jsx'
+import FileImportPanel from './FileImportPanel.jsx'
 import { baseLayers } from './layers.js'
 
 const GEOCODING_URL = 'https://data.geopf.fr/geocodage/search'
@@ -21,19 +22,34 @@ function LayerSwitcher({ current, onSelect }) {
 }
 
 function TerrainToggle({ is3dEnabled, onToggle }) {
+  const [isPreviewing, setIsPreviewing] = useState(false)
+  const [isAnimating, setIsAnimating] = useState(false)
+
   return (
     <button
       type="button"
-      className={`terrain-toggle${is3dEnabled ? ' is-3d' : ''}`}
+      className={`terrain-toggle${is3dEnabled ? ' is-3d' : ''}${isPreviewing ? ' is-previewing' : ''}${isAnimating ? ' is-animating' : ''}`}
       aria-label={is3dEnabled ? 'Désactiver la vue 3D' : 'Activer la vue 3D'}
       aria-pressed={is3dEnabled}
-      onClick={() => onToggle(!is3dEnabled)}
+      onMouseEnter={() => setIsPreviewing(true)}
+      onMouseLeave={() => setIsPreviewing(false)}
+      onClick={() => {
+        setIsPreviewing(false)
+        setIsAnimating(true)
+        onToggle(!is3dEnabled)
+      }}
     >
-      <span className={`terrain-toggle-label${!is3dEnabled ? ' active' : ''}`}>
-        2D
-      </span>
-      <span className={`terrain-toggle-label${is3dEnabled ? ' active' : ''}`}>
-        3D
+      <span className="terrain-toggle-mode" aria-hidden="true">
+        <span
+          key={is3dEnabled ? '3d' : '2d'}
+          className="terrain-toggle-label terrain-toggle-current"
+          onAnimationEnd={() => setIsAnimating(false)}
+        >
+          {is3dEnabled ? '3D' : '2D'}
+        </span>
+        <span className="terrain-toggle-label terrain-toggle-preview">
+          {is3dEnabled ? '2D' : '3D'}
+        </span>
       </span>
     </button>
   )
@@ -399,6 +415,7 @@ export default function App() {
           searchTarget={searchTarget}
         />
         <LayerSwitcher current={selected} onSelect={setSelected} />
+        <FileImportPanel />
         <TerrainToggle
           is3dEnabled={is3dEnabled}
           onToggle={handleTerrainToggle}

@@ -21,6 +21,11 @@ The place search uses the Géoplateforme geocoding API
 (`https://data.geopf.fr/geocodage/search`), which is accessible without an API
 key.
 
+The right-side import panel accepts multiple GeoJSON and GPX files by file
+picker or drag-and-drop. Duplicate filenames are ignored; the panel lists files
+without their extensions. File parsing and map integration are not implemented
+yet.
+
 The interface adapts to phone and tablet screens. MapLibre's touch gestures
 support panning, pinch zooming, and rotation.
 
