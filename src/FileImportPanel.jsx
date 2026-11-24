@@ -1,14 +1,63 @@
 import { useId, useRef, useState } from 'react'
 
 const ACCEPTED_FILE_TYPES = /\.(geojson|json|gpx)$/i
+const FILE_NAME_COLLATOR = new Intl.Collator('fr', {
+  numeric: true,
+  sensitivity: 'base',
+})
+
+function getDisplayName(fileName) {
+  return fileName.replace(/\.(geojson|json|gpx)$/i, '') || fileName
+}
+
+function normalizeSearchText(value) {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+}
+
+function fuzzyMatchesName(name, query) {
+  if (name.includes(query)) return true
+
+  const maxEdits = Math.min(2, Math.floor(query.length / 4))
+  if (maxEdits === 0) return false
+
+  let previousRow = Array.from(
+    { length: query.length + 1 },
+    (_, index) => index,
+  )
+
+  for (const character of name) {
+    const currentRow = [0]
+
+    for (let index = 1; index <= query.length; index += 1) {
+      const substitutionCost = character === query[index - 1] ? 0 : 1
+      currentRow[index] = Math.min(
+        previousRow[index] + 1,
+        currentRow[index - 1] + 1,
+        previousRow[index - 1] + substitutionCost,
+      )
+    }
+
+    if (currentRow[query.length] <= maxEdits) return true
+    previousRow = currentRow
+  }
+
+  return false
+}
 
 export default function FileImportPanel() {
   const listId = useId()
   const fileInputRef = useRef(null)
+  const draggedFileRef = useRef(null)
   const [isOpen, setIsOpen] = useState(false)
   const [isDragging, setIsDragging] = useState(false)
   const [files, setFiles] = useState([])
   const [expandedFiles, setExpandedFiles] = useState(() => new Set())
+  const [searchQuery, setSearchQuery] = useState('')
+  const [sortDirection, setSortDirection] = useState(null)
+  const [dropTarget, setDropTarget] = useState(null)
   const [error, setError] = useState('')
 
   const addFiles = (fileList) => {
@@ -65,6 +114,93 @@ export default function FileImportPanel() {
       return nextFiles
     })
   }
+
+  const handleFileDragStart = (event, fileName) => {
+    draggedFileRef.current = fileName
+    event.dataTransfer.effectAllowed = 'move'
+    event.dataTransfer.setData('text/plain', fileName)
+  }
+
+  const handleFileDragOver = (event, fileName) => {
+    event.preventDefault()
+    event.dataTransfer.dropEffect = 'move'
+
+    const bounds = event.currentTarget.getBoundingClientRect()
+    setDropTarget({
+      fileName,
+      position: event.clientY < bounds.top + bounds.height / 2 ? 'before' : 'after',
+    })
+  }
+
+  const handleFileDrop = (event, targetFileName) => {
+    event.preventDefault()
+    const sourceFileName =
+      draggedFileRef.current || event.dataTransfer.getData('text/plain')
+    const bounds = event.currentTarget.getBoundingClientRect()
+    const position =
+      event.clientY < bounds.top + bounds.height / 2 ? 'before' : 'after'
+
+    if (sourceFileName && sourceFileName !== targetFileName) {
+      const reorderedVisibleFiles = [...visibleFiles]
+      const sourceIndex = reorderedVisibleFiles.indexOf(sourceFileName)
+      const targetIndex = reorderedVisibleFiles.indexOf(targetFileName)
+      if (sourceIndex !== -1 && targetIndex !== -1) {
+        const [movedFile] = reorderedVisibleFiles.splice(sourceIndex, 1)
+        const adjustedTargetIndex = reorderedVisibleFiles.indexOf(targetFileName)
+        const insertIndex =
+          adjustedTargetIndex + (position === 'after' ? 1 : 0)
+        reorderedVisibleFiles.splice(insertIndex, 0, movedFile)
+
+        const didReorder = !reorderedVisibleFiles.every(
+          (fileName, index) => fileName === visibleFiles[index],
+        )
+        if (didReorder) {
+          const visibleFileNames = new Set(
+            visibleFiles.map((fileName) => fileName.toLocaleLowerCase()),
+          )
+          setFiles((currentFiles) => {
+            let visibleIndex = 0
+            return currentFiles.map((fileName) =>
+              visibleFileNames.has(fileName.toLocaleLowerCase())
+                ? reorderedVisibleFiles[visibleIndex++]
+                : fileName,
+            )
+          })
+          setSortDirection(null)
+        }
+      }
+
+    }
+
+    draggedFileRef.current = null
+    setDropTarget(null)
+  }
+
+  const normalizedQuery = normalizeSearchText(searchQuery.trim())
+  const visibleFiles = files
+    .filter((fileName) =>
+      fuzzyMatchesName(
+        normalizeSearchText(getDisplayName(fileName)),
+        normalizedQuery,
+      ),
+    )
+    .sort((first, second) => {
+      if (!sortDirection) return 0
+
+      const comparison = FILE_NAME_COLLATOR.compare(
+        getDisplayName(first),
+        getDisplayName(second),
+      )
+      const stableComparison =
+        comparison || FILE_NAME_COLLATOR.compare(first, second)
+      return sortDirection === 'asc' ? stableComparison : -stableComparison
+    })
+  const sortLabel =
+    sortDirection === 'asc'
+      ? 'A → Z'
+      : sortDirection === 'desc'
+        ? 'Z → A'
+        : 'Sans tri'
 
   return (
     <>
@@ -125,17 +261,97 @@ export default function FileImportPanel() {
             </div>
           </header>
 
-          <ul className="file-import-file-list" aria-label="Fichiers chargés">
-            {files.map((fileName, index) => {
+          {files.length > 0 && (
+            <div className="file-import-controls">
+              <label className="file-import-search">
+                <span className="sr-only">Rechercher un fichier</span>
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  width="18"
+                  height="18"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                >
+                  <circle cx="10.8" cy="10.8" r="6.8" />
+                  <path d="m16 16 4.5 4.5" />
+                </svg>
+                <input
+                  type="search"
+                  value={searchQuery}
+                  placeholder="Rechercher un fichier"
+                  onChange={(event) => setSearchQuery(event.target.value)}
+                />
+              </label>
+              <button
+                type="button"
+                className={`file-import-sort${sortDirection ? ' is-active' : ''}`}
+                aria-label={`Mode de tri actuel : ${sortLabel}`}
+                aria-pressed={sortDirection !== null}
+                onClick={() =>
+                  setSortDirection((direction) =>
+                    direction === null
+                      ? 'asc'
+                      : direction === 'asc'
+                        ? 'desc'
+                        : null,
+                  )
+                }
+              >
+                {sortLabel}
+              </button>
+            </div>
+          )}
+
+          <ul
+            className="file-import-file-list"
+            aria-label="Fichiers chargés"
+            aria-live="polite"
+          >
+            {visibleFiles.map((fileName, index) => {
               const key = fileName.toLocaleLowerCase()
               const detailsId = `${listId}-details-${index}`
               const isExpanded = expandedFiles.has(key)
-              const displayName =
-                fileName.replace(/\.(geojson|json|gpx)$/i, '') || fileName
+              const displayName = getDisplayName(fileName)
+              const isDropTarget =
+                dropTarget?.fileName.toLocaleLowerCase() === key
 
               return (
-                <li className="file-import-file" key={key}>
+                <li
+                  className={`file-import-file${isDropTarget ? ` is-drop-target-${dropTarget.position}` : ''}${draggedFileRef.current?.toLocaleLowerCase() === key ? ' is-dragging' : ''}`}
+                  key={key}
+                  draggable
+                  onDragStart={(event) => handleFileDragStart(event, fileName)}
+                  onDragOver={(event) => handleFileDragOver(event, fileName)}
+                  onDrop={(event) => handleFileDrop(event, fileName)}
+                  onDragEnd={() => {
+                    draggedFileRef.current = null
+                    setDropTarget(null)
+                  }}
+                  onDragLeave={(event) => {
+                    if (!event.currentTarget.contains(event.relatedTarget)) {
+                      setDropTarget(null)
+                    }
+                  }}
+                >
                   <div className="file-import-file-row">
+                    <svg
+                      className="file-import-drag-handle"
+                      aria-hidden="true"
+                      viewBox="0 0 16 20"
+                      width="12"
+                      height="16"
+                      fill="currentColor"
+                    >
+                      <circle cx="5" cy="4" r="1.2" />
+                      <circle cx="11" cy="4" r="1.2" />
+                      <circle cx="5" cy="10" r="1.2" />
+                      <circle cx="11" cy="10" r="1.2" />
+                      <circle cx="5" cy="16" r="1.2" />
+                      <circle cx="11" cy="16" r="1.2" />
+                    </svg>
                     <span className="file-import-file-name" title={fileName}>
                       {displayName}
                     </span>
@@ -171,8 +387,6 @@ export default function FileImportPanel() {
               )
             })}
           </ul>
-
-          <div className="file-import-spacer" />
 
           <div className="file-import-upload">
             <input

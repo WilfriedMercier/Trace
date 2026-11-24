@@ -23,8 +23,10 @@ key.
 
 The right-side import panel accepts multiple GeoJSON and GPX files by file
 picker or drag-and-drop. Duplicate filenames are ignored; the panel lists files
-without their extensions. File parsing and map integration are not implemented
-yet.
+without their extensions. The list can be reordered by dragging, sorted
+alphabetically (A → Z, Z → A, or unsorted), and filtered with an
+accent-insensitive fuzzy search. File parsing and map integration are not
+implemented yet.
 
 The interface adapts to phone and tablet screens. MapLibre's touch gestures
 support panning, pinch zooming, and rotation.
