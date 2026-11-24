@@ -1,0 +1,366 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { buildElevationProfile } from './elevationProfile.js'
+
+const CHART_MARGIN = { top: 14, right: 16, bottom: 30, left: 48 }
+const INITIAL_CHART_SIZE = { width: 1000, height: 190 }
+const COMPACT_TOOLTIP_MAX_WIDTH = 600
+
+function formatDistance(distance) {
+  return `${(distance / 1000).toFixed(2)} km`
+}
+
+function formatDistanceTick(distance, isEnd) {
+  const value = (distance / 1000).toFixed(2)
+  return isEnd ? `${value} km` : value
+}
+
+function formatElevation(elevation) {
+  return `${Math.round(elevation)} m`
+}
+
+function getClosestSample(samples, distance) {
+  let lower = 0
+  let upper = samples.length - 1
+
+  while (lower < upper) {
+    const middle = Math.floor((lower + upper) / 2)
+    if (samples[middle].distance < distance) {
+      lower = middle + 1
+    } else {
+      upper = middle
+    }
+  }
+
+  if (lower === 0) return 0
+  return distance - samples[lower - 1].distance <=
+    samples[lower].distance - distance
+    ? lower - 1
+    : lower
+}
+
+function ProfileMetric({ label, value }) {
+  return (
+    <div className="elevation-profile-metric">
+      <span>{label}</span>
+      <strong>{value}</strong>
+    </div>
+  )
+}
+
+export default function ElevationProfilePanel({
+  track,
+  onClose,
+  onHoverPoint,
+}) {
+  const chartRef = useRef(null)
+  const [chartSize, setChartSize] = useState(INITIAL_CHART_SIZE)
+  const [hoveredIndex, setHoveredIndex] = useState(null)
+  const [pointerPosition, setPointerPosition] = useState(null)
+  const [isTouchInput, setIsTouchInput] = useState(false)
+  const profile = useMemo(() => buildElevationProfile(track), [track])
+  const totalDistance = profile.at(-1)?.distance ?? 0
+  const elevationRange = profile.reduce(
+    (range, sample) => ({
+      min: Math.min(range.min, sample.elevation),
+      max: Math.max(range.max, sample.elevation),
+    }),
+    { min: Infinity, max: -Infinity },
+  )
+  const elevationSpan = Math.max(1, elevationRange.max - elevationRange.min)
+  const elevationPadding = elevationSpan * 0.06
+  const minElevation = elevationRange.min - elevationPadding
+  const maxElevation = elevationRange.max + elevationPadding
+  const plotWidth = Math.max(
+    1,
+    chartSize.width - CHART_MARGIN.left - CHART_MARGIN.right,
+  )
+  const plotHeight = Math.max(
+    1,
+    chartSize.height - CHART_MARGIN.top - CHART_MARGIN.bottom,
+  )
+  const xDistanceRange = Math.max(totalDistance, 1)
+
+  useEffect(() => {
+    const chart = chartRef.current
+    if (!chart) return undefined
+
+    const updateSize = () => {
+      const bounds = chart.getBoundingClientRect()
+      if (bounds.width === 0 || bounds.height === 0) return
+
+      setChartSize((currentSize) =>
+        Math.abs(currentSize.width - bounds.width) < 1 &&
+        Math.abs(currentSize.height - bounds.height) < 1
+          ? currentSize
+          : { width: bounds.width, height: bounds.height },
+      )
+    }
+
+    updateSize()
+    const observer = new ResizeObserver(updateSize)
+    observer.observe(chart)
+    return () => observer.disconnect()
+  }, [])
+
+  const getX = (distance) =>
+    CHART_MARGIN.left + (distance / xDistanceRange) * plotWidth
+  const getY = (elevation) =>
+    CHART_MARGIN.top +
+    ((maxElevation - elevation) / (maxElevation - minElevation)) * plotHeight
+
+  const chartPoints = profile.map((sample) => ({
+    x: getX(sample.distance),
+    y: getY(sample.elevation),
+  }))
+  const linePath = chartPoints
+    .map((point, index) => `${index === 0 ? 'M' : 'L'}${point.x},${point.y}`)
+    .join(' ')
+  const areaPath =
+    chartPoints.length > 0
+      ? `${linePath} L${chartPoints.at(-1).x},${chartSize.height - CHART_MARGIN.bottom} L${chartPoints[0].x},${chartSize.height - CHART_MARGIN.bottom} Z`
+      : ''
+  const hoveredSample =
+    hoveredIndex === null ? null : profile[hoveredIndex]
+  const hoveredChartPoint =
+    hoveredIndex === null ? null : chartPoints[hoveredIndex]
+  const isCompactTooltip =
+    isTouchInput || chartSize.width <= COMPACT_TOOLTIP_MAX_WIDTH
+  const showCompactTooltip = isCompactTooltip && hoveredSample !== null
+  const trackName =
+    track.fileName.replace(/\.(geojson|json|gpx)$/i, '') || track.fileName
+
+  const handlePointerMove = (event) => {
+    if (profile.length === 0) return
+
+    const isTouch = event.pointerType === 'touch'
+    const svgBounds = event.currentTarget.getBoundingClientRect()
+    const containerBounds = chartRef.current.getBoundingClientRect()
+    const pointerX = (event.clientX - svgBounds.left) * chartSize.width / svgBounds.width
+    const distanceRatio = Math.max(
+      0,
+      Math.min(
+        1,
+        (pointerX - CHART_MARGIN.left) / plotWidth,
+      ),
+    )
+    const index = getClosestSample(profile, distanceRatio * totalDistance)
+    setIsTouchInput(isTouch)
+    setHoveredIndex(index)
+    setPointerPosition({
+      x: event.clientX - containerBounds.left,
+      y: event.clientY - containerBounds.top,
+    })
+    onHoverPoint(profile[index].coordinates)
+  }
+
+  const handlePointerLeave = (event) => {
+    if (event?.pointerType === 'touch') return
+
+    setHoveredIndex(null)
+    setPointerPosition(null)
+    setIsTouchInput(false)
+    onHoverPoint(null)
+  }
+
+  useEffect(() => {
+    if (!isTouchInput) return undefined
+
+    const handleOutsidePointerDown = (event) => {
+      if (chartRef.current?.contains(event.target)) return
+
+      setHoveredIndex(null)
+      setPointerPosition(null)
+      setIsTouchInput(false)
+      onHoverPoint(null)
+    }
+
+    document.addEventListener('pointerdown', handleOutsidePointerDown, true)
+    return () =>
+      document.removeEventListener('pointerdown', handleOutsidePointerDown, true)
+  }, [isTouchInput, onHoverPoint])
+
+  const tooltipWidth = Math.min(236, Math.max(0, chartSize.width - 16))
+  const tooltipAnchorX = hoveredChartPoint?.x ?? pointerPosition?.x ?? 0
+  const tooltipLeft =
+    tooltipAnchorX > chartSize.width / 2
+      ? Math.max(8, tooltipAnchorX - tooltipWidth - 12)
+      : Math.min(
+          chartSize.width - tooltipWidth - 8,
+          Math.max(8, tooltipAnchorX + 12),
+        )
+  const tooltipTop =
+    pointerPosition === null
+      ? 0
+      : Math.min(
+          chartSize.height - 104,
+          Math.max(4, pointerPosition.y - 84),
+        )
+
+  return (
+    <section
+      className={`elevation-profile-panel${showCompactTooltip ? ' has-compact-tooltip' : ''}`}
+      aria-labelledby="elevation-profile-title"
+    >
+      <header className="elevation-profile-header">
+        <div className="elevation-profile-heading">
+          <h2 id="elevation-profile-title">Profil d’altitude</h2>
+          <span className="elevation-profile-track-name" title={trackName}>
+            {trackName}
+          </span>
+        </div>
+        <button
+          type="button"
+          className="elevation-profile-close"
+          aria-label="Fermer le profil d’altitude"
+          onClick={() => {
+            handlePointerLeave()
+            onClose()
+          }}
+        >
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            width="18"
+            height="18"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+          >
+            <path d="m6 6 12 12M18 6 6 18" />
+          </svg>
+        </button>
+      </header>
+
+      {showCompactTooltip && (
+        <div className="elevation-profile-touch-tooltip" aria-hidden="true">
+          <ProfileMetric
+            label="Dist."
+            value={formatDistance(hoveredSample.distance)}
+          />
+          <ProfileMetric
+            label="Restant"
+            value={formatDistance(totalDistance - hoveredSample.distance)}
+          />
+          <ProfileMetric
+            label="Alt."
+            value={formatElevation(hoveredSample.elevation)}
+          />
+          <ProfileMetric
+            label="D+ cum."
+            value={formatElevation(hoveredSample.ascent)}
+          />
+          <ProfileMetric
+            label="D− cum."
+            value={formatElevation(hoveredSample.descent)}
+          />
+        </div>
+      )}
+
+      <div className="elevation-profile-chart" ref={chartRef}>
+        <svg
+          className="elevation-profile-svg"
+          viewBox={`0 0 ${chartSize.width} ${chartSize.height}`}
+          role="img"
+          aria-label={`Profil d’altitude sur ${formatDistance(totalDistance)}`}
+          onPointerMove={handlePointerMove}
+          onPointerDown={handlePointerMove}
+          onPointerLeave={handlePointerLeave}
+        >
+          {Array.from({ length: 5 }, (_, index) => {
+            const ratio = index / 4
+            const y = CHART_MARGIN.top + plotHeight * ratio
+            const elevation =
+              maxElevation - (maxElevation - minElevation) * ratio
+
+            return (
+              <g className="elevation-profile-grid" key={`y-${index}`}>
+                <line
+                  x1={CHART_MARGIN.left}
+                  x2={chartSize.width - CHART_MARGIN.right}
+                  y1={y}
+                  y2={y}
+                />
+                <text x={CHART_MARGIN.left - 8} y={y + 4} textAnchor="end">
+                  {formatElevation(elevation)}
+                </text>
+              </g>
+            )
+          })}
+
+          {Array.from({ length: 5 }, (_, index) => {
+            const ratio = index / 4
+            const x = CHART_MARGIN.left + plotWidth * ratio
+
+            return (
+              <g className="elevation-profile-grid" key={`x-${index}`}>
+                <line
+                  x1={x}
+                  x2={x}
+                  y1={CHART_MARGIN.top}
+                  y2={chartSize.height - CHART_MARGIN.bottom}
+                />
+                <text
+                  x={x}
+                  y={chartSize.height - 7}
+                  textAnchor={
+                    index === 0
+                      ? 'start'
+                      : index === 3 || index === 4
+                        ? 'end'
+                        : 'middle'
+                  }
+                >
+                  {formatDistanceTick(totalDistance * ratio, index === 4)}
+                </text>
+              </g>
+            )
+          })}
+
+          <path className="elevation-profile-area" d={areaPath} />
+          <path className="elevation-profile-line" d={linePath} />
+          {hoveredSample && hoveredChartPoint && (
+            <g className="elevation-profile-cursor" aria-hidden="true">
+              <line
+                x1={hoveredChartPoint.x}
+                x2={hoveredChartPoint.x}
+                y1={CHART_MARGIN.top}
+                y2={chartSize.height - CHART_MARGIN.bottom}
+              />
+              <circle cx={hoveredChartPoint.x} cy={hoveredChartPoint.y} r="5" />
+            </g>
+          )}
+        </svg>
+
+        {hoveredSample && pointerPosition && !isCompactTooltip && (
+          <div
+            className="elevation-profile-tooltip"
+            aria-hidden="true"
+            style={{ left: `${tooltipLeft}px`, top: `${tooltipTop}px` }}
+          >
+            <ProfileMetric
+              label="Distance"
+              value={formatDistance(hoveredSample.distance)}
+            />
+            <ProfileMetric
+              label="Restant"
+              value={formatDistance(totalDistance - hoveredSample.distance)}
+            />
+            <ProfileMetric
+              label="Altitude"
+              value={formatElevation(hoveredSample.elevation)}
+            />
+            <ProfileMetric
+              label="D+ cumulé"
+              value={formatElevation(hoveredSample.ascent)}
+            />
+            <ProfileMetric
+              label="D− cumulé"
+              value={formatElevation(hoveredSample.descent)}
+            />
+          </div>
+        )}
+      </div>
+    </section>
+  )
+}

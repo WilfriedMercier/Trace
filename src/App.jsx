@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import Map from './Map.jsx'
 import FileImportPanel from './FileImportPanel.jsx'
+import ElevationProfilePanel from './ElevationProfilePanel.jsx'
 import { baseLayers } from './layers.js'
 
 const GEOCODING_URL = 'https://data.geopf.fr/geocodage/search'
 
 function LayerSwitcher({ current, onSelect }) {
   const triggerRef = useRef(null)
+  const lastPointerTypeRef = useRef('mouse')
   const [isHovered, setIsHovered] = useState(false)
   const [isPinnedOpen, setIsPinnedOpen] = useState(false)
   const isOpen = isHovered || isPinnedOpen
@@ -19,8 +21,11 @@ function LayerSwitcher({ current, onSelect }) {
   return (
     <div
       className={`layer-switcher${isOpen ? ' is-open' : ''}`}
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={(event) => {
+      onPointerEnter={(event) => {
+        if (event.pointerType !== 'touch') setIsHovered(true)
+      }}
+      onPointerLeave={(event) => {
+        if (event.pointerType === 'touch') return
         if (
           event.relatedTarget instanceof Node &&
           event.currentTarget.contains(event.relatedTarget)
@@ -44,9 +49,17 @@ function LayerSwitcher({ current, onSelect }) {
         aria-label={`Changer le fond de carte (actuel : ${baseLayers[current].name})`}
         aria-expanded={isOpen}
         aria-controls="layer-switcher-menu"
-        onClick={() =>
-          setIsPinnedOpen((open) => (isHovered ? true : !open))
-        }
+        onPointerDown={(event) => {
+          lastPointerTypeRef.current = event.pointerType
+          if (event.pointerType === 'touch') setIsHovered(false)
+        }}
+        onClick={() => {
+          if (lastPointerTypeRef.current === 'touch') {
+            setIsPinnedOpen((open) => !open)
+          } else {
+            setIsPinnedOpen((open) => (isHovered ? true : !open))
+          }
+        }}
       >
         <svg
           aria-hidden="true"
@@ -465,6 +478,11 @@ export default function App() {
   const [activeControl, setActiveControl] = useState(null)
   const [tracks, setTracks] = useState([])
   const [centerTarget, setCenterTarget] = useState(null)
+  const [activeProfileFileId, setActiveProfileFileId] = useState(null)
+  const [hoveredPoint, setHoveredPoint] = useState(null)
+  const activeProfileTrack = tracks.find(
+    (track) => track.fileId === activeProfileFileId,
+  )
 
   const handleTerrainToggle = (enabled) => {
     if (enabled) setElevationFactor(1)
@@ -487,6 +505,8 @@ export default function App() {
           searchTarget={searchTarget}
           tracks={tracks}
           centerTarget={centerTarget}
+          profileOpen={Boolean(activeProfileTrack)}
+          hoveredPoint={hoveredPoint}
         />
         <LayerSwitcher current={selected} onSelect={setSelected} />
         <FileImportPanel
@@ -495,8 +515,20 @@ export default function App() {
           }
           onCenterFile={(fileId) => {
             setCenterTarget({ fileId })
+            setActiveProfileFileId(fileId)
+            setHoveredPoint(null)
           }}
         />
+        {activeProfileTrack && (
+          <ElevationProfilePanel
+            track={activeProfileTrack}
+            onClose={() => {
+              setActiveProfileFileId(null)
+              setHoveredPoint(null)
+            }}
+            onHoverPoint={setHoveredPoint}
+          />
+        )}
         <TerrainToggle
           is3dEnabled={is3dEnabled}
           onToggle={handleTerrainToggle}

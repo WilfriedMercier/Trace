@@ -13,6 +13,8 @@ const FRANCE_ZOOM = 6
 const TRACKPAD_ROTATION_RATE = 0.15
 const TRACK_SOURCE_ID = 'imported-tracks'
 const TRACK_LAYER_ID = 'imported-tracks-line'
+const HOVERED_POINT_SOURCE_ID = 'hovered-track-point'
+const HOVERED_POINT_LAYER_ID = 'hovered-track-point-marker'
 
 function getTrackFeatureCollection(tracks) {
   return {
@@ -60,6 +62,8 @@ export default function Map({
   searchTarget,
   tracks,
   centerTarget,
+  profileOpen,
+  hoveredPoint,
 }) {
   const containerRef = useRef(null)
   const mapRef = useRef(null)
@@ -177,6 +181,24 @@ export default function Map({
           'line-join': 'round',
         },
       })
+      map.addSource(HOVERED_POINT_SOURCE_ID, {
+        type: 'geojson',
+        data: {
+          type: 'FeatureCollection',
+          features: [],
+        },
+      })
+      map.addLayer({
+        id: HOVERED_POINT_LAYER_ID,
+        type: 'circle',
+        source: HOVERED_POINT_SOURCE_ID,
+        paint: {
+          'circle-radius': 8,
+          'circle-color': '#d12f2f',
+          'circle-stroke-color': '#ffffff',
+          'circle-stroke-width': 3,
+        },
+      })
       applyTerrain(is3dEnabledRef.current)
       setIsMapReady(true)
     })
@@ -225,6 +247,26 @@ export default function Map({
   }, [isMapReady, tracks])
 
   useEffect(() => {
+    if (!isMapReady) return
+    const source = mapRef.current?.getSource(HOVERED_POINT_SOURCE_ID)
+    source?.setData({
+      type: 'FeatureCollection',
+      features: hoveredPoint
+        ? [
+            {
+              type: 'Feature',
+              properties: {},
+              geometry: {
+                type: 'Point',
+                coordinates: hoveredPoint,
+              },
+            },
+          ]
+        : [],
+    })
+  }, [hoveredPoint, isMapReady])
+
+  useEffect(() => {
     if (!isMapReady || !centerTarget) return
     const map = mapRef.current
     if (!map) return
@@ -251,11 +293,21 @@ export default function Map({
     }
 
     map.fitBounds(bounds, {
-      padding: 48,
+      padding: profileOpen
+        ? {
+            top: 48,
+            right: 48,
+            bottom: Math.min(
+              300,
+              map.getContainer().clientHeight * 0.45,
+            ) + 32,
+            left: 48,
+          }
+        : 48,
       maxZoom: 15,
       duration: 1000,
     })
-  }, [centerTarget, isMapReady, tracks])
+  }, [centerTarget, isMapReady, profileOpen, tracks])
 
   useEffect(() => {
     const map = mapRef.current

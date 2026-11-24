@@ -41,6 +41,12 @@ extensions. The list can be reordered by dragging, sorted alphabetically
 (A → Z, Z → A, or unsorted), and filtered with an accent-insensitive fuzzy
 search.
 
+Centering a loaded track opens an elevation profile panel. Hovering the plot
+shows distance, remaining distance, elevation, cumulative ascent/descent, and
+the corresponding point on the map. The desktop tooltip stays opposite the
+cursor, while touch or narrow-screen input shows a compact summary above the
+graph. On touch, tapping outside the graph hides the summary.
+
 The interface adapts to phone and tablet screens. MapLibre's touch gestures
 support panning, pinch zooming, and rotation.
 
