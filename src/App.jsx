@@ -523,6 +523,7 @@ export default function App() {
   const [searchTarget, setSearchTarget] = useState(null)
   const [activeControl, setActiveControl] = useState(null)
   const [tracks, setTracks] = useState([])
+  const [hikeResetSignal, setHikeResetSignal] = useState(0)
   const [centerTarget, setCenterTarget] = useState(null)
   const [activeProfileFileId, setActiveProfileFileId] = useState(null)
   const [hoveredPoint, setHoveredPoint] = useState(null)
@@ -573,6 +574,14 @@ export default function App() {
     }
   }
 
+  const clearHikesAfterAuthentication = () => {
+    setTracks([])
+    setHikeResetSignal((signal) => signal + 1)
+    setCenterTarget(null)
+    setActiveProfileFileId(null)
+    setHoveredPoint(null)
+  }
+
   return (
     <div className="app" data-theme={theme}>
       <div className="map-wrapper">
@@ -588,6 +597,7 @@ export default function App() {
         />
         <AccountMenu
           theme={theme}
+          onAuthenticated={clearHikesAfterAuthentication}
           onToggleTheme={() =>
             setTheme((currentTheme) =>
               currentTheme === 'light' ? 'dark' : 'light',
@@ -596,6 +606,7 @@ export default function App() {
         />
         <LayerSwitcher current={selected} onSelect={setSelected} />
         <FileImportPanel
+          resetSignal={hikeResetSignal}
           tracks={tracks}
           onFilesAdded={(loadedFiles) => {
             setTracks((currentTracks) => [

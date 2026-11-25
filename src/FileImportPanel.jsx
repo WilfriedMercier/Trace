@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { parseTrackFile } from './trackFiles.js'
 
 const ACCEPTED_FILE_TYPES = /\.(geojson|json|gpx)$/i
@@ -53,6 +53,7 @@ function fuzzyMatchesName(name, query) {
 }
 
 export default function FileImportPanel({
+  resetSignal,
   tracks,
   onFilesAdded,
   onCenterFile,
@@ -64,6 +65,7 @@ export default function FileImportPanel({
   const fileInputRef = useRef(null)
   const triggerRef = useRef(null)
   const draggedFileRef = useRef(null)
+  const resetGenerationRef = useRef(0)
   const fileNamesRef = useRef(new Set())
   const processingNamesRef = useRef(new Set())
   const [isOpen, setIsOpen] = useState(false)
@@ -76,6 +78,24 @@ export default function FileImportPanel({
   const [error, setError] = useState('')
   const [editingFileId, setEditingFileId] = useState(null)
   const [renameValue, setRenameValue] = useState('')
+
+  useLayoutEffect(() => {
+    if (resetSignal === 0) return
+
+    resetGenerationRef.current += 1
+    fileNamesRef.current.clear()
+    processingNamesRef.current.clear()
+    draggedFileRef.current = null
+    setIsDragging(false)
+    setFiles([])
+    setExpandedFiles(new Set())
+    setSearchQuery('')
+    setSortDirection(null)
+    setDropTarget(null)
+    setError('')
+    setEditingFileId(null)
+    setRenameValue('')
+  }, [resetSignal])
 
   useEffect(() => {
     if (!isOpen) return undefined
@@ -103,10 +123,12 @@ export default function FileImportPanel({
     const incomingFiles = Array.from(fileList)
     if (incomingFiles.length === 0) return
 
+    const resetGeneration = resetGenerationRef.current
     const messages = []
     const loadedFiles = []
 
     for (const file of incomingFiles) {
+      if (resetGeneration !== resetGenerationRef.current) break
       if (!ACCEPTED_FILE_TYPES.test(file.name)) {
         messages.push(`${file.name} : choisissez un fichier GeoJSON ou GPX.`)
         continue
@@ -123,16 +145,23 @@ export default function FileImportPanel({
       processingNamesRef.current.add(fileId)
       try {
         const geojson = await parseTrackFile(file)
+        if (resetGeneration !== resetGenerationRef.current) continue
         fileNamesRef.current.add(fileId)
         loadedFiles.push({ fileId, fileName: file.name, geojson })
       } catch (fileError) {
-        messages.push(
-          `${file.name} : ${fileError instanceof Error ? fileError.message : 'fichier corrompu.'}`,
-        )
+        if (resetGeneration === resetGenerationRef.current) {
+          messages.push(
+            `${file.name} : ${fileError instanceof Error ? fileError.message : 'fichier corrompu.'}`,
+          )
+        }
       } finally {
-        processingNamesRef.current.delete(fileId)
+        if (resetGeneration === resetGenerationRef.current) {
+          processingNamesRef.current.delete(fileId)
+        }
       }
     }
+
+    if (resetGeneration !== resetGenerationRef.current) return
 
     if (loadedFiles.length > 0) {
       setFiles((currentFiles) => [

@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 
-export default function AccountMenu({ theme, onToggleTheme }) {
+export default function AccountMenu({
+  theme,
+  onToggleTheme,
+  onAuthenticated,
+}) {
   const menuRef = useRef(null)
   const dialogRef = useRef(null)
   const [isOpen, setIsOpen] = useState(false)
@@ -76,6 +80,7 @@ export default function AccountMenu({ theme, onToggleTheme }) {
       }
 
       setUser(result.user)
+      onAuthenticated()
       setEmail('')
       setPassword('')
       setIsLoginOpen(false)
