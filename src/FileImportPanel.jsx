@@ -11,6 +11,10 @@ function getDisplayName(fileName) {
   return fileName.replace(/\.(geojson|json|gpx)$/i, '') || fileName
 }
 
+function getTrackDisplayName(track) {
+  return track.displayName || getDisplayName(track.fileName)
+}
+
 function normalizeSearchText(value) {
   return value
     .normalize('NFD')
@@ -48,7 +52,14 @@ function fuzzyMatchesName(name, query) {
   return false
 }
 
-export default function FileImportPanel({ onFilesAdded, onCenterFile }) {
+export default function FileImportPanel({
+  tracks,
+  onFilesAdded,
+  onCenterFile,
+  onRenameFile,
+  onChangeFileColor,
+  onDeleteFile,
+}) {
   const listId = useId()
   const fileInputRef = useRef(null)
   const draggedFileRef = useRef(null)
@@ -62,6 +73,8 @@ export default function FileImportPanel({ onFilesAdded, onCenterFile }) {
   const [sortDirection, setSortDirection] = useState(null)
   const [dropTarget, setDropTarget] = useState(null)
   const [error, setError] = useState('')
+  const [editingFileId, setEditingFileId] = useState(null)
+  const [renameValue, setRenameValue] = useState('')
 
   const addFiles = async (fileList) => {
     const incomingFiles = Array.from(fileList)
@@ -132,6 +145,41 @@ export default function FileImportPanel({ onFilesAdded, onCenterFile }) {
     })
   }
 
+  const handleDeleteFile = (fileId, displayName) => {
+    if (
+      !window.confirm(
+        `Supprimer la randonnée « ${displayName} » ? Cette action est définitive.`,
+      )
+    ) {
+      return
+    }
+
+    onDeleteFile(fileId)
+    fileNamesRef.current.delete(fileId)
+    setFiles((currentFiles) =>
+      currentFiles.filter(
+        (fileName) => fileName.toLocaleLowerCase() !== fileId,
+      ),
+    )
+    setExpandedFiles((currentFiles) => {
+      const nextFiles = new Set(currentFiles)
+      nextFiles.delete(fileId)
+      return nextFiles
+    })
+    setEditingFileId((currentFileId) =>
+      currentFileId === fileId ? null : currentFileId,
+    )
+  }
+
+  const commitRename = (event, fileId) => {
+    event.preventDefault()
+    const displayName = renameValue.trim()
+    if (!displayName) return
+
+    onRenameFile(fileId, displayName)
+    setEditingFileId(null)
+  }
+
   const handleFileDragStart = (event, fileName) => {
     draggedFileRef.current = fileName
     event.dataTransfer.effectAllowed = 'move'
@@ -194,10 +242,16 @@ export default function FileImportPanel({ onFilesAdded, onCenterFile }) {
   }
 
   const normalizedQuery = normalizeSearchText(searchQuery.trim())
+  const getFileTrack = (fileName) =>
+    tracks.find((track) => track.fileId === fileName.toLocaleLowerCase())
+  const getFileDisplayName = (fileName) => {
+    const track = getFileTrack(fileName)
+    return track ? getTrackDisplayName(track) : getDisplayName(fileName)
+  }
   const visibleFiles = files
     .filter((fileName) =>
       fuzzyMatchesName(
-        normalizeSearchText(getDisplayName(fileName)),
+        normalizeSearchText(getFileDisplayName(fileName)),
         normalizedQuery,
       ),
     )
@@ -205,11 +259,15 @@ export default function FileImportPanel({ onFilesAdded, onCenterFile }) {
       if (!sortDirection) return 0
 
       const comparison = FILE_NAME_COLLATOR.compare(
-        getDisplayName(first),
-        getDisplayName(second),
+        getFileDisplayName(first),
+        getFileDisplayName(second),
       )
       const stableComparison =
-        comparison || FILE_NAME_COLLATOR.compare(first, second)
+        comparison ||
+        FILE_NAME_COLLATOR.compare(
+          getDisplayName(first),
+          getDisplayName(second),
+        )
       return sortDirection === 'asc' ? stableComparison : -stableComparison
     })
   const sortLabel =
@@ -331,7 +389,10 @@ export default function FileImportPanel({ onFilesAdded, onCenterFile }) {
               const key = fileName.toLocaleLowerCase()
               const detailsId = `${listId}-details-${index}`
               const isExpanded = expandedFiles.has(key)
-              const displayName = getDisplayName(fileName)
+              const track = getFileTrack(fileName)
+              const displayName = track
+                ? getTrackDisplayName(track)
+                : getDisplayName(fileName)
               const isDropTarget =
                 dropTarget?.fileName.toLocaleLowerCase() === key
 
@@ -425,7 +486,107 @@ export default function FileImportPanel({ onFilesAdded, onCenterFile }) {
                     id={detailsId}
                     className="file-import-file-details"
                     hidden={!isExpanded}
-                  />
+                  >
+                    {track && (
+                      <>
+                        <div className="file-import-detail-actions">
+                          <input
+                            className="file-import-color-picker"
+                            type="color"
+                            value={track.color ?? '#d12f2f'}
+                            aria-label={`Changer la couleur de ${displayName}`}
+                            title={`Changer la couleur de ${displayName}`}
+                            onChange={(event) =>
+                              onChangeFileColor(key, event.target.value)
+                            }
+                          />
+                          <button
+                            type="button"
+                            className="file-import-detail-action"
+                            aria-label={`Renommer ${displayName}`}
+                            title={`Renommer ${displayName}`}
+                            onClick={() => {
+                              setRenameValue(displayName)
+                              setEditingFileId(key)
+                            }}
+                          >
+                            <svg
+                              aria-hidden="true"
+                              viewBox="0 0 24 24"
+                              width="18"
+                              height="18"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="1.8"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            >
+                              <path d="m15 5 4 4M4 20l4.3-.9L19 8.4 15.6 5 4.9 15.7 4 20Z" />
+                            </svg>
+                          </button>
+                          <button
+                            type="button"
+                            className="file-import-detail-action file-import-delete"
+                            aria-label={`Supprimer ${displayName}`}
+                            title={`Supprimer ${displayName}`}
+                            onClick={() =>
+                              handleDeleteFile(key, displayName)
+                            }
+                          >
+                            <svg
+                              aria-hidden="true"
+                              viewBox="0 0 24 24"
+                              width="18"
+                              height="18"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="1.8"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            >
+                              <path d="M4 7h16M10 11v6m4-6v6M5 7l1 14h12l1-14M9 7V4h6v3" />
+                            </svg>
+                          </button>
+                        </div>
+                        {editingFileId === key && (
+                          <form
+                            className="file-import-rename-form"
+                            onSubmit={(event) => commitRename(event, key)}
+                          >
+                            <input
+                              className="file-import-rename-input"
+                              type="text"
+                              value={renameValue}
+                              aria-label={`Nouveau nom pour ${displayName}`}
+                              autoFocus
+                              onChange={(event) =>
+                                setRenameValue(event.target.value)
+                              }
+                              onKeyDown={(event) => {
+                                if (event.key === 'Escape') {
+                                  setEditingFileId(null)
+                                }
+                              }}
+                            />
+                            <button
+                              type="submit"
+                              className="file-import-rename-save"
+                              disabled={!renameValue.trim()}
+                            >
+                              Enregistrer
+                            </button>
+                            <button
+                              type="button"
+                              className="file-import-rename-cancel"
+                              onClick={() => setEditingFileId(null)}
+                            >
+                              Annuler
+                            </button>
+                          </form>
+                        )}
+                      </>
+                    )}
+                  </div>
                 </li>
               )
             })}

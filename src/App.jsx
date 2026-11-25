@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import Map from './Map.jsx'
+import AccountMenu from './AccountMenu.jsx'
 import FileImportPanel from './FileImportPanel.jsx'
 import ElevationProfilePanel from './ElevationProfilePanel.jsx'
 import { baseLayers } from './layers.js'
@@ -22,7 +23,31 @@ function getTrackColor(index) {
   if (index < TRACK_COLORS.length) return TRACK_COLORS[index]
 
   const hue = ((index - TRACK_COLORS.length) * 137.508 + 23) % 360
-  return `hsl(${hue}, 72%, 45%)`
+  const saturation = 0.72
+  const lightness = 0.45
+  const chroma = (1 - Math.abs(2 * lightness - 1)) * saturation
+  const hueSegment = hue / 60
+  const secondComponent = chroma * (1 - Math.abs((hueSegment % 2) - 1))
+  const rgb =
+    hueSegment < 1
+      ? [chroma, secondComponent, 0]
+      : hueSegment < 2
+        ? [secondComponent, chroma, 0]
+        : hueSegment < 3
+          ? [0, chroma, secondComponent]
+          : hueSegment < 4
+            ? [0, secondComponent, chroma]
+            : hueSegment < 5
+              ? [secondComponent, 0, chroma]
+              : [chroma, 0, secondComponent]
+  const offset = lightness - chroma / 2
+  return `#${rgb
+    .map((component) =>
+      Math.round((component + offset) * 255)
+        .toString(16)
+        .padStart(2, '0'),
+    )
+    .join('')}`
 }
 
 function LayerSwitcher({ current, onSelect }) {
@@ -518,9 +543,37 @@ export default function App() {
     setCenterTarget({ fileId, reserveProfileSpace: true })
   }
 
+  const renameTrack = (fileId, displayName) => {
+    setTracks((currentTracks) =>
+      currentTracks.map((track) =>
+        track.fileId === fileId ? { ...track, displayName } : track,
+      ),
+    )
+  }
+
+  const changeTrackColor = (fileId, color) => {
+    setTracks((currentTracks) =>
+      currentTracks.map((track) =>
+        track.fileId === fileId ? { ...track, color } : track,
+      ),
+    )
+  }
+
+  const deleteTrack = (fileId) => {
+    setTracks((currentTracks) =>
+      currentTracks.filter((track) => track.fileId !== fileId),
+    )
+    setCenterTarget((currentTarget) =>
+      currentTarget?.fileId === fileId ? null : currentTarget,
+    )
+    if (activeProfileFileId === fileId) {
+      setActiveProfileFileId(null)
+      setHoveredPoint(null)
+    }
+  }
+
   return (
     <div className="app">
-      <header className="header">Cartes gouv</header>
       <div className="map-wrapper">
         <Map
           selected={selected}
@@ -532,8 +585,10 @@ export default function App() {
           centerTarget={centerTarget}
           hoveredPoint={hoveredPoint}
         />
+        <AccountMenu />
         <LayerSwitcher current={selected} onSelect={setSelected} />
         <FileImportPanel
+          tracks={tracks}
           onFilesAdded={(loadedFiles) => {
             setTracks((currentTracks) => [
               ...currentTracks,
@@ -543,6 +598,9 @@ export default function App() {
               })),
             ])
           }}
+          onRenameFile={renameTrack}
+          onChangeFileColor={changeTrackColor}
+          onDeleteFile={deleteTrack}
           onCenterFile={(fileId) => {
             centerOnTrack(fileId)
             setActiveProfileFileId(fileId)

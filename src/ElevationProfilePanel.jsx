@@ -143,7 +143,9 @@ export default function ElevationProfilePanel({
     isTouchInput || chartSize.width <= COMPACT_TOOLTIP_MAX_WIDTH
   const showCompactTooltip = isCompactTooltip && hoveredSample !== null
   const trackName =
-    track.fileName.replace(/\.(geojson|json|gpx)$/i, '') || track.fileName
+    track.displayName ||
+    track.fileName.replace(/\.(geojson|json|gpx)$/i, '') ||
+    track.fileName
 
   const handlePointerMove = (event) => {
     if (profile.length === 0) return

@@ -56,6 +56,29 @@ Rotate the map by holding **Shift** while scrolling on a trackpad. With a mouse,
 hold **Ctrl** and drag with the left button (or use the right button and drag).
 Regular scrolling continues to zoom the map.
 
+## Authentication
+
+The account menu provides sign-in and sign-out. Accounts are provisioned by an
+administrator; public registration is not available. Run `npm run create-user`
+in a terminal to create an account. Password entry is masked, and the password
+is stored only as an Argon2id hash in SQLite, never as plaintext or reversible
+encryption. Session tokens are random, held in `HttpOnly` cookies, and stored
+in the database only as SHA-256 hashes.
+
+The default database is `data/auth.sqlite`. Set `DATABASE_PATH` to use a
+different location. The database directory and file are restricted to the
+current OS user. Use Node.js 22.13 or newer.
+
+For production, build the frontend and start the Node server with
+`APP_ORIGIN` set to the exact public HTTPS origin (for example
+`https://maps.example.com`). The server refuses to start without it and marks
+session cookies `Secure`. The server binds to loopback by default; terminate
+TLS at a trusted reverse proxy and do not expose the app over plain HTTP.
+If the proxy forwards `X-Forwarded-For`, set `TRUST_PROXY=1` only when it
+overwrites that header with the verified client address.
+`npm run preview` builds and starts this same production server. `npm run dev`
+also runs the authentication API through Vite's development middleware.
+
 ## Run
 
 ```bash
