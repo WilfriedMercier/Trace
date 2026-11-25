@@ -159,7 +159,21 @@ export default function AccountMenu({ theme, onToggleTheme }) {
                 className="account-menu-action"
                 onClick={handleLogout}
               >
-                Se déconnecter
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  width="18"
+                  height="18"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M14 7l5 5-5 5M19 12H9" />
+                  <path d="M13 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6" />
+                </svg>
+                <span>Se déconnecter</span>
               </button>
             ) : (
               <button

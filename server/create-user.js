@@ -16,6 +16,7 @@ function readHidden(prompt) {
     const finish = (error) => {
       stdin.off('data', handleData)
       stdin.setRawMode(previousRawMode)
+      stdin.pause()
       stdout.write('\n')
       if (error) reject(error)
       else resolve(value)

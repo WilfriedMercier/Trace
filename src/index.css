@@ -98,7 +98,11 @@ body {
 }
 
 .account-menu-actions .account-menu-action {
+  display: flex;
   flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
 }
 
 .account-menu-icon-button {
@@ -113,6 +117,26 @@ body {
   background: white;
   color: #344054;
   cursor: pointer;
+}
+
+.account-menu-action,
+.account-menu-icon-button {
+  transition:
+    transform 160ms ease,
+    box-shadow 160ms ease,
+    background-color 160ms ease;
+}
+
+.account-menu-action:hover,
+.account-menu-icon-button:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 10px rgba(16, 24, 40, 0.18);
+}
+
+.account-menu-action:active,
+.account-menu-icon-button:active {
+  transform: scale(0.97);
+  box-shadow: none;
 }
 
 .account-menu-icon-button:hover {
@@ -1630,12 +1654,22 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .terrain-toggle,
   .terrain-toggle-mode,
-  .terrain-toggle-label {
+  .terrain-toggle-label,
+  .account-menu-action,
+  .account-menu-icon-button {
     transition: none;
   }
 
   .terrain-toggle.is-animating .terrain-toggle-current {
     animation-duration: 1ms;
+  }
+
+  .account-menu-action:hover,
+  .account-menu-icon-button:hover,
+  .account-menu-action:active,
+  .account-menu-icon-button:active {
+    transform: none;
+    box-shadow: none;
   }
 }
 
