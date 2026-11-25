@@ -517,6 +517,7 @@ function PlaceSearch({
 
 export default function App() {
   const [selected, setSelected] = useState('plan')
+  const [theme, setTheme] = useState('light')
   const [is3dEnabled, setIs3dEnabled] = useState(false)
   const [elevationFactor, setElevationFactor] = useState(1)
   const [searchTarget, setSearchTarget] = useState(null)
@@ -573,7 +574,7 @@ export default function App() {
   }
 
   return (
-    <div className="app">
+    <div className="app" data-theme={theme}>
       <div className="map-wrapper">
         <Map
           selected={selected}
@@ -585,7 +586,14 @@ export default function App() {
           centerTarget={centerTarget}
           hoveredPoint={hoveredPoint}
         />
-        <AccountMenu />
+        <AccountMenu
+          theme={theme}
+          onToggleTheme={() =>
+            setTheme((currentTheme) =>
+              currentTheme === 'light' ? 'dark' : 'light',
+            )
+          }
+        />
         <LayerSwitcher current={selected} onSelect={setSelected} />
         <FileImportPanel
           tracks={tracks}

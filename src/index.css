@@ -63,6 +63,7 @@ body {
 
 .account-menu-trigger:focus-visible,
 .account-menu-action:focus-visible,
+.account-menu-icon-button:focus-visible,
 .account-login-close:focus-visible,
 .account-login-form input:focus-visible,
 .account-login-submit:focus-visible {
@@ -75,7 +76,9 @@ body {
   top: 56px;
   right: 0;
   display: grid;
-  width: min(250px, calc(100vw - 24px));
+  width: max-content;
+  max-width: min(250px, calc(100vw - 24px));
+  box-sizing: border-box;
   gap: 8px;
   padding: 12px;
   border: 1px solid #eaecf0;
@@ -86,6 +89,34 @@ body {
 
 .account-menu-panel[hidden] {
   display: none;
+}
+
+.account-menu-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.account-menu-actions .account-menu-action {
+  flex: 1;
+}
+
+.account-menu-icon-button {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid #d0d5dd;
+  border-radius: 6px;
+  background: white;
+  color: #344054;
+  cursor: pointer;
+}
+
+.account-menu-icon-button:hover {
+  background: #f2f4f7;
 }
 
 .account-menu-status,
@@ -1606,4 +1637,205 @@ body {
   .terrain-toggle.is-animating .terrain-toggle-current {
     animation-duration: 1ms;
   }
+}
+
+.app[data-theme='dark'] {
+  color-scheme: dark;
+  --dark-surface: #1f2937;
+  --dark-surface-inset: #111827;
+  --dark-border: #475467;
+  --dark-text: #fff;
+  --dark-muted: #fff;
+  --dark-hover: #344054;
+}
+
+.app[data-theme='dark'] .account-menu-trigger,
+.app[data-theme='dark'] .account-menu-panel,
+.app[data-theme='dark'] .account-menu-action,
+.app[data-theme='dark'] .account-menu-icon-button,
+.app[data-theme='dark'] .account-login-modal,
+.app[data-theme='dark'] .account-login-close,
+.app[data-theme='dark'] .account-login-form input,
+.app[data-theme='dark'] .layer-switcher-trigger,
+.app[data-theme='dark'] .layer-switcher-menu,
+.app[data-theme='dark'] .layer-switcher-option,
+.app[data-theme='dark'] .terrain-toggle-mode,
+.app[data-theme='dark'] .file-panel-trigger,
+.app[data-theme='dark'] .elevation-control,
+.app[data-theme='dark'] .elevation-reset,
+.app[data-theme='dark'] .place-search,
+.app[data-theme='dark'] .place-search-results,
+.app[data-theme='dark'] .place-search-result,
+.app[data-theme='dark'] .file-import-panel,
+.app[data-theme='dark'] .file-import-sort,
+.app[data-theme='dark'] .file-import-search,
+.app[data-theme='dark'] .file-import-search input,
+.app[data-theme='dark'] .file-import-file,
+.app[data-theme='dark'] .file-import-file-details,
+.app[data-theme='dark'] .file-import-center,
+.app[data-theme='dark'] .file-import-details-toggle,
+.app[data-theme='dark'] .file-import-color-picker,
+.app[data-theme='dark'] .file-import-detail-action,
+.app[data-theme='dark'] .file-import-rename-input,
+.app[data-theme='dark'] .file-import-rename-cancel,
+.app[data-theme='dark'] .file-drop-zone,
+.app[data-theme='dark'] .elevation-profile-panel,
+.app[data-theme='dark'] .elevation-profile-close {
+  border-color: var(--dark-border);
+  background-color: var(--dark-surface);
+  color: var(--dark-text);
+}
+
+.app[data-theme='dark'] .account-menu-status,
+.app[data-theme='dark'] .account-login-header p,
+.app[data-theme='dark'] .layer-switcher-option,
+.app[data-theme='dark'] .elevation-label,
+.app[data-theme='dark'] .place-search-input,
+.app[data-theme='dark'] .place-search-icon,
+.app[data-theme='dark'] .place-search-clear,
+.app[data-theme='dark'] .place-search-result,
+.app[data-theme='dark'] .place-search-result small,
+.app[data-theme='dark'] .file-import-eyebrow,
+.app[data-theme='dark'] .file-import-file-name,
+.app[data-theme='dark'] .file-import-message,
+.app[data-theme='dark'] .file-drop-zone small,
+.app[data-theme='dark'] .elevation-profile-heading h2,
+.app[data-theme='dark'] .elevation-profile-grid text,
+.app[data-theme='dark'] .elevation-profile-track-name {
+  color: var(--dark-muted);
+}
+
+.app[data-theme='dark'] .account-login-modal,
+.app[data-theme='dark'] .account-login-form input,
+.app[data-theme='dark'] .file-import-search input,
+.app[data-theme='dark'] .file-import-rename-input {
+  background-color: var(--dark-surface-inset);
+  color: var(--dark-text);
+}
+
+.app[data-theme='dark'] .account-menu-trigger:hover,
+.app[data-theme='dark'] .account-menu-action:hover,
+.app[data-theme='dark'] .account-menu-icon-button:hover,
+.app[data-theme='dark'] .account-login-close:hover,
+.app[data-theme='dark'] .layer-switcher-trigger:hover,
+.app[data-theme='dark'] .layer-switcher-option:hover,
+.app[data-theme='dark'] .elevation-reset:hover,
+.app[data-theme='dark'] .place-search-icon:hover,
+.app[data-theme='dark'] .place-search-clear:hover,
+.app[data-theme='dark'] .place-search-result:hover,
+.app[data-theme='dark'] .file-import-sort:not(.is-active):hover,
+.app[data-theme='dark'] .file-import-center:hover,
+.app[data-theme='dark'] .file-import-details-toggle:hover,
+.app[data-theme='dark'] .file-import-detail-action:hover,
+.app[data-theme='dark'] .file-import-rename-cancel:hover,
+.app[data-theme='dark'] .elevation-profile-close:hover {
+  background-color: var(--dark-hover);
+}
+
+.app[data-theme='dark'] .account-menu-sign-in,
+.app[data-theme='dark'] .account-menu-sign-in:hover {
+  border-color: #0b57d0;
+  background-color: #0b57d0;
+  color: white;
+}
+
+.app[data-theme='dark'] .file-import-search input {
+  border-color: transparent;
+}
+
+.app[data-theme='dark'] .account-login-form input {
+  border-color: #667085;
+}
+
+.app[data-theme='dark'] .layer-switcher-option.active,
+.app[data-theme='dark'] .file-import-sort.is-active {
+  border-color: #0b57d0;
+  background-color: #173a68;
+  color: white;
+}
+
+.app[data-theme='dark'] .file-panel-trigger:hover,
+.app[data-theme='dark'] .file-panel-trigger.is-open {
+  border-color: var(--dark-border);
+  background-color: var(--dark-surface);
+  color: white;
+}
+
+.app[data-theme='dark'] .file-panel-trigger:hover {
+  background-color: var(--dark-hover);
+}
+
+.app[data-theme='dark'] .file-import-upload {
+  border-color: var(--dark-border);
+}
+
+.app[data-theme='dark'] .file-import-file-details {
+  background-color: var(--dark-surface-inset);
+}
+
+.app[data-theme='dark'] .file-import-rename-save {
+  border-color: #0b57d0;
+  background-color: #0b57d0;
+  color: white;
+}
+
+.app[data-theme='dark'] .file-drop-zone:hover,
+.app[data-theme='dark'] .file-drop-zone.is-dragging {
+  border-color: #60a5fa;
+  background-color: #173a68;
+  color: #bfdbfe;
+}
+
+.app[data-theme='dark'] .elevation-profile-touch-tooltip,
+.app[data-theme='dark'] .elevation-profile-tooltip {
+  background-color: #111827;
+}
+
+.app[data-theme='dark'] .elevation-profile-grid line {
+  stroke: #475467;
+}
+
+.app[data-theme='dark'] .elevation-profile-cursor circle {
+  stroke: var(--dark-surface);
+}
+
+.app[data-theme='dark'] .maplibregl-ctrl-group {
+  background-color: var(--dark-surface);
+  box-shadow: 0 0 0 2px var(--dark-border);
+}
+
+.app[data-theme='dark'] .maplibregl-ctrl-group button + button {
+  border-top-color: var(--dark-border);
+}
+
+.app[data-theme='dark'] .maplibregl-ctrl-icon,
+.app[data-theme='dark'] .maplibregl-ctrl-attrib-button {
+  filter: invert(1);
+}
+
+.app[data-theme='dark'] .maplibregl-ctrl-attrib.maplibregl-compact {
+  background-color: var(--dark-surface);
+  color: var(--dark-muted);
+}
+
+.app[data-theme='dark'] .maplibregl-ctrl-attrib a {
+  color: white;
+}
+
+.app[data-theme='dark'] .elevation-profile-track-name:hover {
+  color: white;
+}
+
+.app[data-theme='dark'] * {
+  color: white;
+}
+
+.app[data-theme='dark'] input::placeholder,
+.app[data-theme='dark'] textarea::placeholder {
+  color: white;
+  opacity: 1;
+}
+
+.app[data-theme='dark'] .elevation-profile-grid text {
+  fill: white;
 }
