@@ -1,4 +1,12 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
+import { summarizeTrack } from './elevationProfile.js'
 import { parseTrackFile } from './trackFiles.js'
 
 const ACCEPTED_FILE_TYPES = /\.(geojson|json|gpx)$/i
@@ -13,6 +21,19 @@ function getDisplayName(fileName) {
 
 function getTrackDisplayName(track) {
   return track.displayName || getDisplayName(track.fileName)
+}
+
+function formatDistance(distance) {
+  return `${(distance / 1000).toFixed(2)} km`
+}
+
+function formatElevation(elevation) {
+  return `${Math.round(elevation)} m`
+}
+
+function formatGrade(grade) {
+  if (grade === null) return '—'
+  return `${grade > 0 ? '+' : ''}${grade.toFixed(1)}%`
 }
 
 function normalizeSearchText(value) {
@@ -328,6 +349,10 @@ export default function FileImportPanel({
       : sortDirection === 'desc'
         ? 'Z → A'
         : 'Sans tri'
+  const statisticsByFileId = useMemo(
+    () => new Map(tracks.map((track) => [track.fileId, summarizeTrack(track)])),
+    [tracks],
+  )
 
   return (
     <>
@@ -443,6 +468,9 @@ export default function FileImportPanel({
               const detailsId = `${listId}-details-${index}`
               const isExpanded = expandedFiles.has(key)
               const track = getFileTrack(fileName)
+              const statistics = track
+                ? statisticsByFileId.get(track.fileId)
+                : null
               const displayName = track
                 ? getTrackDisplayName(track)
                 : getDisplayName(fileName)
@@ -636,6 +664,34 @@ export default function FileImportPanel({
                               Annuler
                             </button>
                           </form>
+                        )}
+                        {statistics && (
+                          <div
+                            className="file-import-statistics"
+                            role="group"
+                            aria-label={`Statistiques de ${displayName}`}
+                          >
+                            {[
+                              ['Distance totale', formatDistance(statistics.distance)],
+                              ['Dénivelé positif', formatElevation(statistics.ascent)],
+                              ['Dénivelé négatif', formatElevation(statistics.descent)],
+                              [
+                                'Pente moyenne en montée',
+                                formatGrade(statistics.averageUphillGrade),
+                              ],
+                              [
+                                'Pente moyenne en descente',
+                                formatGrade(statistics.averageDownhillGrade),
+                              ],
+                            ].map(([label, value]) => (
+                              <div className="file-import-statistic" key={label}>
+                                <span className="file-import-statistic-label">
+                                  {label}
+                                </span>
+                                <strong>{value}</strong>
+                              </div>
+                            ))}
+                          </div>
                         )}
                       </>
                     )}

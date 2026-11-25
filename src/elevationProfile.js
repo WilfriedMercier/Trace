@@ -83,6 +83,43 @@ export function buildElevationProfile(track) {
   return samples
 }
 
+export function summarizeTrack(track) {
+  const profile = buildElevationProfile(track)
+  let uphillDistance = 0
+  let downhillDistance = 0
+  let uphillElevation = 0
+  let downhillElevation = 0
+
+  for (let index = 1; index < profile.length; index += 1) {
+    const previous = profile[index - 1]
+    const current = profile[index]
+    const segmentDistance = current.distance - previous.distance
+    if (segmentDistance <= 0) continue
+
+    const elevationChange = current.elevation - previous.elevation
+    if (elevationChange > 0) {
+      uphillDistance += segmentDistance
+      uphillElevation += elevationChange
+    } else if (elevationChange < 0) {
+      downhillDistance += segmentDistance
+      downhillElevation -= elevationChange
+    }
+  }
+
+  const finalSample = profile.at(-1)
+  return {
+    distance: finalSample?.distance ?? 0,
+    ascent: finalSample?.ascent ?? 0,
+    descent: finalSample?.descent ?? 0,
+    averageUphillGrade:
+      uphillDistance > 0 ? (uphillElevation / uphillDistance) * 100 : null,
+    averageDownhillGrade:
+      downhillDistance > 0
+        ? -(downhillElevation / downhillDistance) * 100
+        : null,
+  }
+}
+
 function buildSmoothedElevationProfile(profile) {
   if (profile.length < 2) {
     return profile.map(({ distance, elevation }) => ({ distance, elevation }))

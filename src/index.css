@@ -1094,6 +1094,34 @@ body {
   display: none;
 }
 
+.file-import-statistics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.file-import-statistic {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px;
+  border: 1px solid #eaecf0;
+  border-radius: 6px;
+  background: white;
+}
+
+.file-import-statistic-label {
+  color: #667085;
+  font-size: 0.68rem;
+  line-height: 1.3;
+}
+
+.file-import-statistic strong {
+  font-size: 0.82rem;
+  line-height: 1.2;
+}
+
 .file-import-detail-actions {
   display: flex;
   align-items: center;
@@ -1706,6 +1734,7 @@ body {
 .app[data-theme='dark'] .file-import-search input,
 .app[data-theme='dark'] .file-import-file,
 .app[data-theme='dark'] .file-import-file-details,
+.app[data-theme='dark'] .file-import-statistic,
 .app[data-theme='dark'] .file-import-center,
 .app[data-theme='dark'] .file-import-details-toggle,
 .app[data-theme='dark'] .file-import-color-picker,
@@ -1731,6 +1760,7 @@ body {
 .app[data-theme='dark'] .place-search-result small,
 .app[data-theme='dark'] .file-import-eyebrow,
 .app[data-theme='dark'] .file-import-file-name,
+.app[data-theme='dark'] .file-import-statistic-label,
 .app[data-theme='dark'] .file-import-message,
 .app[data-theme='dark'] .file-drop-zone small,
 .app[data-theme='dark'] .elevation-profile-heading h2,
