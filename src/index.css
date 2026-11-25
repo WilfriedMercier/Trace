@@ -799,6 +799,7 @@ body {
 .file-panel-trigger.is-open {
   top: 12px;
   right: 12px;
+  z-index: 1401;
   width: 40px;
   height: 40px;
   transform: none;
@@ -810,7 +811,7 @@ body {
 .file-import-panel {
   position: absolute;
   inset: 0 0 0 auto;
-  z-index: 1100;
+  z-index: 1400;
   display: flex;
   width: min(360px, calc(100% - 16px));
   transform: translateX(100%);

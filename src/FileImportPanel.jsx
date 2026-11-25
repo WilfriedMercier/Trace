@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { parseTrackFile } from './trackFiles.js'
 
 const ACCEPTED_FILE_TYPES = /\.(geojson|json|gpx)$/i
@@ -62,6 +62,7 @@ export default function FileImportPanel({
 }) {
   const listId = useId()
   const fileInputRef = useRef(null)
+  const triggerRef = useRef(null)
   const draggedFileRef = useRef(null)
   const fileNamesRef = useRef(new Set())
   const processingNamesRef = useRef(new Set())
@@ -75,6 +76,28 @@ export default function FileImportPanel({
   const [error, setError] = useState('')
   const [editingFileId, setEditingFileId] = useState(null)
   const [renameValue, setRenameValue] = useState('')
+
+  useEffect(() => {
+    if (!isOpen) return undefined
+
+    const closeOnEscape = (event) => {
+      if (event.key !== 'Escape') return
+      if (
+        event.target instanceof Element &&
+        event.target.closest('dialog[open]')
+      ) {
+        return
+      }
+
+      event.preventDefault()
+      event.stopPropagation()
+      setIsOpen(false)
+      triggerRef.current?.focus()
+    }
+
+    window.addEventListener('keydown', closeOnEscape, true)
+    return () => window.removeEventListener('keydown', closeOnEscape, true)
+  }, [isOpen])
 
   const addFiles = async (fileList) => {
     const incomingFiles = Array.from(fileList)
@@ -280,6 +303,7 @@ export default function FileImportPanel({
   return (
     <>
       <button
+        ref={triggerRef}
         type="button"
         className={`file-panel-trigger${isOpen ? ' is-open' : ''}`}
         aria-label={
