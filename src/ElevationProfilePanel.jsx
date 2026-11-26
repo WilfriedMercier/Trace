@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { buildElevationProfile, buildLocalGradeProfile } from './elevationProfile.js'
+import PanelResizeHandle from './PanelResizeHandle.jsx'
 
 const CHART_MARGIN = { top: 14, right: 16, bottom: 30, left: 48 }
 const INITIAL_CHART_SIZE = { width: 1000, height: 190 }
@@ -54,6 +55,10 @@ function ProfileMetric({ label, value }) {
 
 export default function ElevationProfilePanel({
   track,
+  width,
+  onWidthChange,
+  height,
+  onHeightChange,
   onClose,
   onCenter,
   onHoverPoint,
@@ -217,9 +222,27 @@ export default function ElevationProfilePanel({
   return (
     <section
       className={`elevation-profile-panel${showCompactTooltip ? ' has-compact-tooltip' : ''}`}
-      style={{ '--track-color': track.color ?? '#d12f2f' }}
+      style={{
+        '--track-color': track.color ?? '#d12f2f',
+        ...(width === null ? {} : { '--elevation-profile-width': `${width}px` }),
+        ...(height === null
+          ? {}
+          : { '--elevation-profile-height': `${height}px` }),
+      }}
       aria-labelledby="elevation-profile-title"
     >
+      <PanelResizeHandle
+        axis="horizontal"
+        label="Redimensionner le profil d’altitude"
+        minSize={320}
+        onResize={onWidthChange}
+      />
+      <PanelResizeHandle
+        axis="vertical"
+        label="Redimensionner la hauteur du profil d’altitude"
+        minSize={showCompactTooltip ? 220 : 180}
+        onResize={onHeightChange}
+      />
       <header className="elevation-profile-header">
         <div className="elevation-profile-heading">
           <h2 id="elevation-profile-title">Profil d’altitude</h2>

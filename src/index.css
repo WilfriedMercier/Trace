@@ -864,11 +864,13 @@ body {
 }
 
 .file-import-panel {
+  --horizontal-resize-min-left: 16px;
   position: absolute;
   inset: 0 0 0 auto;
   z-index: 1400;
   display: flex;
-  width: min(360px, calc(100% - 16px));
+  width: min(var(--file-import-panel-width, 360px), calc(100% - 16px));
+  min-width: min(280px, calc(100% - 16px));
   transform: translateX(100%);
   visibility: hidden;
   background: white;
@@ -884,6 +886,78 @@ body {
   visibility: visible;
   pointer-events: auto;
   transition-delay: 0s;
+}
+
+.panel-resize-handle {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #98a2b3;
+  touch-action: none;
+  user-select: none;
+}
+
+.panel-resize-handle-horizontal {
+  top: 0;
+  bottom: 0;
+  left: -7px;
+  width: 14px;
+  align-items: center;
+  justify-content: center;
+  cursor: ew-resize;
+}
+
+.panel-resize-handle-vertical {
+  top: -7px;
+  right: 0;
+  left: 0;
+  height: 14px;
+  justify-content: center;
+  cursor: ns-resize;
+}
+
+.panel-resize-handle-horizontal::before {
+  width: 3px;
+  height: 44px;
+  border-radius: 3px;
+  background: currentColor;
+  content: '';
+  opacity: 0.55;
+  transition:
+    height 120ms ease,
+    opacity 120ms ease;
+}
+
+.panel-resize-handle-vertical::before {
+  width: 44px;
+  height: 3px;
+  border-radius: 3px;
+  background: currentColor;
+  content: '';
+  opacity: 0.55;
+  transition:
+    width 120ms ease,
+    opacity 120ms ease;
+}
+
+.panel-resize-handle-horizontal:hover::before,
+.panel-resize-handle-horizontal:focus-visible::before {
+  height: 64px;
+  opacity: 1;
+}
+
+.panel-resize-handle-vertical:hover::before,
+.panel-resize-handle-vertical:focus-visible::before {
+  width: 64px;
+  opacity: 1;
+}
+
+.panel-resize-handle:focus-visible {
+  outline: 2px solid #0b57d0;
+  outline-offset: -2px;
 }
 
 .file-import-content {
@@ -1589,14 +1663,22 @@ body {
 }
 
 .elevation-profile-panel {
+  --horizontal-resize-min-left: 16px;
+  --vertical-resize-min-top: 16px;
   position: absolute;
   right: 16px;
   bottom: 16px;
-  left: 16px;
+  left: auto;
   z-index: 1050;
   display: flex;
-  height: 250px;
-  max-height: min(250px, 42vh);
+  width: min(
+    var(--elevation-profile-width, calc(100% - 32px)),
+    calc(100% - 32px)
+  );
+  min-width: min(320px, calc(100% - 32px));
+  height: var(--elevation-profile-height, 250px);
+  min-height: min(180px, calc(100% - 32px));
+  max-height: min(75dvh, calc(100% - 32px));
   box-sizing: border-box;
   flex-direction: column;
   gap: 6px;
@@ -1608,8 +1690,8 @@ body {
 }
 
 .elevation-profile-panel.has-compact-tooltip {
-  height: 294px;
-  max-height: min(294px, calc(42vh + 44px));
+  height: var(--elevation-profile-height, 294px);
+  min-height: min(220px, calc(100% - 32px));
 }
 
 .elevation-profile-header {
@@ -1824,11 +1906,18 @@ body {
   }
 
   .elevation-profile-panel {
+    --horizontal-resize-min-left: 8px;
+    --vertical-resize-min-top: 8px;
     right: 8px;
     bottom: 8px;
-    left: 8px;
-    height: 190px;
-    max-height: min(220px, 44dvh);
+    width: min(
+      var(--elevation-profile-width, calc(100% - 16px)),
+      calc(100% - 16px)
+    );
+    min-width: min(280px, calc(100% - 16px));
+    height: var(--elevation-profile-height, 190px);
+    min-height: min(180px, calc(100% - 16px));
+    max-height: min(75dvh, calc(100% - 16px));
     padding: 8px 10px 6px;
   }
 
@@ -1849,8 +1938,8 @@ body {
   }
 
   .elevation-profile-panel.has-compact-tooltip {
-    height: 234px;
-    max-height: min(234px, calc(44dvh + 44px));
+    height: var(--elevation-profile-height, 234px);
+    min-height: min(220px, calc(100% - 16px));
   }
 
   .elevation-profile-tooltip {

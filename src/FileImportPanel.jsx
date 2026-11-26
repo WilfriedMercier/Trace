@@ -8,6 +8,7 @@ import {
 } from 'react'
 import { summarizeTrack } from './elevationProfile.js'
 import { parseTrackFile } from './trackFiles.js'
+import PanelResizeHandle from './PanelResizeHandle.jsx'
 
 const ACCEPTED_FILE_TYPES = /\.(geojson|json|gpx)$/i
 const FILE_DRAG_TYPE = 'application/x-trace-hike'
@@ -183,6 +184,7 @@ export default function FileImportPanel({
   const fileNamesRef = useRef(new Set())
   const processingNamesRef = useRef(new Set())
   const [isOpen, setIsOpen] = useState(false)
+  const [panelWidth, setPanelWidth] = useState(null)
   const [isDragging, setIsDragging] = useState(false)
   const [files, setFiles] = useState([])
   const [folders, setFolders] = useState([])
@@ -971,9 +973,21 @@ export default function FileImportPanel({
       <aside
         id="file-import-panel"
         className={`file-import-panel${isOpen ? ' is-open' : ''}`}
+        style={
+          panelWidth === null
+            ? undefined
+            : { '--file-import-panel-width': `${panelWidth}px` }
+        }
         aria-labelledby="file-import-title"
         aria-hidden={!isOpen}
       >
+        <PanelResizeHandle
+          axis="horizontal"
+          label="Redimensionner le panneau des randonnées"
+          minSize={280}
+          maxSize={640}
+          onResize={setPanelWidth}
+        />
         <div
           className="file-import-content"
           onDragOver={(event) => {
