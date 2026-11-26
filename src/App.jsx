@@ -86,39 +86,22 @@ function LayerSwitcher({
   onToggleOverlay,
 }) {
   const triggerRef = useRef(null)
-  const lastPointerTypeRef = useRef('mouse')
-  const [isHovered, setIsHovered] = useState(false)
   const [isPinnedOpen, setIsPinnedOpen] = useState(false)
   const [activeTab, setActiveTab] = useState('base')
-  const isOpen = isHovered || isPinnedOpen
+  const isOpen = isPinnedOpen
 
   const closeMenu = () => {
-    setIsHovered(false)
     setIsPinnedOpen(false)
   }
 
   return (
     <div
       className={`layer-switcher${isOpen ? ' is-open' : ''}`}
-      onPointerEnter={(event) => {
-        if (event.pointerType !== 'touch') setIsHovered(true)
-      }}
-      onPointerLeave={(event) => {
-        if (event.pointerType === 'touch') return
-        if (
-          event.relatedTarget instanceof Node &&
-          event.currentTarget.contains(event.relatedTarget)
-        ) {
-          return
-        }
-        setIsHovered(false)
-        setIsPinnedOpen(false)
-      }}
       onKeyDown={(event) => {
-        if (event.key === 'Escape') {
-          closeMenu()
-          triggerRef.current?.focus()
-        }
+        if (event.key !== 'Escape' || !isOpen) return
+        event.preventDefault()
+        closeMenu()
+        triggerRef.current?.focus()
       }}
     >
       <button
@@ -128,17 +111,7 @@ function LayerSwitcher({
         aria-label={`Couches de carte (fond actuel : ${baseLayers[current].name})`}
         aria-expanded={isOpen}
         aria-controls="layer-switcher-menu"
-        onPointerDown={(event) => {
-          lastPointerTypeRef.current = event.pointerType
-          if (event.pointerType === 'touch') setIsHovered(false)
-        }}
-        onClick={() => {
-          if (lastPointerTypeRef.current === 'touch') {
-            setIsPinnedOpen((open) => !open)
-          } else {
-            setIsPinnedOpen((open) => (isHovered ? true : !open))
-          }
-        }}
+        onClick={() => setIsPinnedOpen((open) => !open)}
       >
         <svg
           aria-hidden="true"
@@ -660,10 +633,21 @@ export default function App() {
   const [isDrawingPath, setIsDrawingPath] = useState(false)
   const [drawingPoints, setDrawingPoints] = useState([])
   const drawingPointsRef = useRef(drawingPoints)
+  const discardDrawingDialogRef = useRef(null)
+  const [isDiscardDrawingDialogOpen, setIsDiscardDrawingDialogOpen] =
+    useState(false)
   const [undoDrawingSnapshots, setUndoDrawingSnapshots] = useState([])
   const [redoDrawingSnapshots, setRedoDrawingSnapshots] = useState([])
   const [drawingError, setDrawingError] = useState('')
   drawingPointsRef.current = drawingPoints
+
+  useEffect(() => {
+    const dialog = discardDrawingDialogRef.current
+    if (!dialog) return
+    if (isDiscardDrawingDialogOpen && !dialog.open) dialog.showModal()
+    if (!isDiscardDrawingDialogOpen && dialog.open) dialog.close()
+  }, [isDiscardDrawingDialogOpen])
+
   const activeProfileTrack = tracks.find(
     (track) => track.fileId === activeProfileFileId,
   )
@@ -751,6 +735,31 @@ export default function App() {
     setRedoDrawingSnapshots([])
     setDrawingError('')
     setIsDrawingPath(true)
+  }
+
+  const discardDrawingPath = () => {
+    setIsDiscardDrawingDialogOpen(false)
+    setIsDrawingPath(false)
+    setDrawingPoints([])
+    drawingPointsRef.current = []
+    setUndoDrawingSnapshots([])
+    setRedoDrawingSnapshots([])
+    setDrawingError('')
+  }
+
+  const handleProfileClose = () => {
+    if (isDrawingPath) {
+      if (drawingPointsRef.current.length > 0) {
+        setIsDiscardDrawingDialogOpen(true)
+      } else {
+        setIsDrawingPath(false)
+        setDrawingError('')
+      }
+      return
+    }
+
+    setActiveProfileFileId(null)
+    setHoveredPoint(null)
   }
 
   const commitDrawingPoints = (nextPoints) => {
@@ -911,18 +920,51 @@ export default function App() {
                 ? undefined
                 : () => centerOnTrack(activeProfileTrack.fileId)
             }
-            onClose={() => {
-              if (isDrawingPath) {
-                setIsDrawingPath(false)
-                setDrawingError('')
-              } else {
-                setActiveProfileFileId(null)
-                setHoveredPoint(null)
-              }
-            }}
+            onClose={handleProfileClose}
             onHoverPoint={setHoveredPoint}
           />
         )}
+        <dialog
+          ref={discardDrawingDialogRef}
+          className="file-import-modal"
+          aria-labelledby="discard-drawing-title"
+          aria-describedby="discard-drawing-description"
+          onCancel={(event) => {
+            event.preventDefault()
+            setIsDiscardDrawingDialogOpen(false)
+          }}
+          onClose={() => setIsDiscardDrawingDialogOpen(false)}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              setIsDiscardDrawingDialogOpen(false)
+            }
+          }}
+        >
+          <div className="file-import-modal-header">
+            <h2 id="discard-drawing-title">Abandonner la randonnée ?</h2>
+          </div>
+          <p id="discard-drawing-description">
+            Les points tracés ne sont pas enregistrés et seront perdus si vous
+            abandonnez cette randonnée.
+          </p>
+          <div className="file-import-modal-actions">
+            <button
+              type="button"
+              className="file-import-modal-cancel"
+              autoFocus
+              onClick={() => setIsDiscardDrawingDialogOpen(false)}
+            >
+              Continuer le tracé
+            </button>
+            <button
+              type="button"
+              className="file-import-modal-confirm"
+              onClick={discardDrawingPath}
+            >
+              Abandonner la randonnée
+            </button>
+          </div>
+        </dialog>
         <TerrainToggle
           is3dEnabled={is3dEnabled}
           onToggle={handleTerrainToggle}
