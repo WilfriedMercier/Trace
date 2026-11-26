@@ -896,16 +896,11 @@ body {
 }
 
 .file-import-header {
-  padding: 24px 64px 8px 20px;
-}
-
-.file-import-eyebrow {
-  margin: 0 0 4px;
-  color: #667085;
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  display: flex;
+  min-height: 64px;
+  align-items: center;
+  box-sizing: border-box;
+  padding: 0 64px 0 20px;
 }
 
 .file-import-header h2 {
@@ -1125,6 +1120,36 @@ body {
 }
 
 .file-import-folder-delete:hover {
+  background: #fef3f2;
+  color: #b42318;
+}
+
+.file-import-folder-control-action {
+  box-sizing: border-box;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  border: 1px solid #d5dbe5;
+  border-radius: 6px;
+  background: white;
+  color: #475467;
+}
+
+.file-import-folder-control-action svg {
+  width: 18px;
+  height: 18px;
+}
+
+.file-import-folder-control-action:hover {
+  background: #f2f4f7;
+}
+
+.file-import-folder-control-action.file-import-folder-delete {
+  color: #b42318;
+}
+
+.file-import-folder-control-action.file-import-folder-delete:hover {
+  border-color: #fda29b;
   background: #fef3f2;
   color: #b42318;
 }
@@ -1923,10 +1948,6 @@ body {
 }
 
 @media (min-width: 961px) {
-  .file-import-eyebrow {
-    font-size: 0.7rem;
-  }
-
   .file-import-header h2 {
     font-size: 1.1rem;
   }
@@ -2039,7 +2060,7 @@ body {
 .app[data-theme='dark'] .place-search-clear,
 .app[data-theme='dark'] .place-search-result,
 .app[data-theme='dark'] .place-search-result small,
-.app[data-theme='dark'] .file-import-eyebrow,
+.app[data-theme='dark'] .file-import-header h2,
 .app[data-theme='dark'] .file-import-file-name,
 .app[data-theme='dark'] .file-import-folder-count,
 .app[data-theme='dark'] .file-import-folder-drag-handle,

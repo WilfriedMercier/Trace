@@ -166,6 +166,7 @@ export default function FileImportPanel({
   tracks,
   onFilesAdded,
   onCenterFile,
+  onCenterFolder,
   onRenameFile,
   onChangeFileColor,
   onDeleteFile,
@@ -881,8 +882,12 @@ export default function FileImportPanel({
         folderFileCount: fileCount,
       },
     ]
-    if (fileCount > 0 && !collapsedFolders.has(folder.id)) {
-      entries.push({ type: 'folder-controls', folder })
+    if (!collapsedFolders.has(folder.id) && fileCount > 0) {
+      entries.push({
+        type: 'folder-controls',
+        folder,
+        folderFileCount: fileCount,
+      })
       if (folderView.visibleFiles.length === 0) {
         entries.push({ type: 'folder-no-results', folder })
       }
@@ -986,10 +991,7 @@ export default function FileImportPanel({
           onDrop={handleRootDrop}
         >
           <header className="file-import-header">
-            <div>
-              <p className="file-import-eyebrow">Données</p>
-              <h2 id="file-import-title">Importer un fichier</h2>
-            </div>
+            <h2 id="file-import-title">Randonnées</h2>
           </header>
 
           {(files.length > 0 || folders.length > 0) && (
@@ -1152,62 +1154,49 @@ export default function FileImportPanel({
                       <span className="file-import-folder-count">
                         {folderLabel}
                       </span>
-                      <button
-                        type="button"
-                        className="file-import-folder-action"
-                        aria-label={`Renommer le dossier ${folder.name}`}
-                        title={`Renommer le dossier ${folder.name}`}
-                        onClick={() => {
-                          setRenameValue(folder.name)
-                          setRenameTarget({
-                            type: 'folder',
-                            id: folder.id,
-                            name: folder.name,
-                          })
-                        }}
-                      >
-                        <svg
-                          aria-hidden="true"
-                          viewBox="0 0 24 24"
-                          width="16"
-                          height="16"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.8"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
+                      {folderFileCount > 0 && (
+                        <button
+                          type="button"
+                          className="file-import-folder-action file-import-folder-center"
+                          aria-label={`Centrer la carte sur les randonnées du dossier ${folder.name}`}
+                          title={`Centrer la carte sur les randonnées du dossier ${folder.name}`}
+                          onClick={() => {
+                            const fileIds = files
+                              .filter(
+                                (fileName) =>
+                                  folderByFileId[
+                                    fileName.toLocaleLowerCase()
+                                  ] === folder.id,
+                              )
+                              .map((fileName) => fileName.toLocaleLowerCase())
+                            onCenterFolder(fileIds)
+                            setIsOpen(false)
+                          }}
                         >
-                          <path d="m15 5 4 4M4 20l4.3-.9L19 8.4 15.6 5 4.9 15.7 4 20Z" />
-                        </svg>
-                      </button>
-                      <button
-                        type="button"
-                        className="file-import-folder-action file-import-folder-delete"
-                        aria-label={`Supprimer le dossier ${folder.name}`}
-                        title={`Supprimer le dossier ${folder.name}`}
-                        onClick={() => requestFolderDeletion(folder.id)}
-                      >
-                        <svg
-                          aria-hidden="true"
-                          viewBox="0 0 24 24"
-                          width="16"
-                          height="16"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.8"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        >
-                          <path d="M4 7h16M10 11v6m4-6v6M5 7l1 14h12l1-14M9 7V4h6v3" />
-                        </svg>
-                      </button>
+                          <svg
+                            aria-hidden="true"
+                            viewBox="0 0 24 24"
+                            width="16"
+                            height="16"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.8"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          >
+                            <circle cx="12" cy="12" r="8" />
+                            <circle cx="12" cy="12" r="2" />
+                            <path d="M12 2v3m0 14v3M2 12h3m14 0h3" />
+                          </svg>
+                        </button>
+                      )}
                     </div>
                   </li>
                 )
               }
 
               if (entry.type === 'folder-controls') {
-                const { folder } = entry
+                const { folder, folderFileCount } = entry
                 const folderSortDirection =
                   folderSortDirections[folder.id] ?? null
                 const folderSortLabel =
@@ -1226,10 +1215,102 @@ export default function FileImportPanel({
                     }
                     onDrop={(event) => handleFolderDrop(event, folder.id)}
                   >
-                    <label className="file-import-folder-search">
-                      <span className="sr-only">
-                        Rechercher dans {folder.name}
-                      </span>
+                    {folderFileCount > 0 && (
+                      <label className="file-import-folder-search">
+                        <span className="sr-only">
+                          Rechercher dans {folder.name}
+                        </span>
+                        <svg
+                          aria-hidden="true"
+                          viewBox="0 0 24 24"
+                          width="16"
+                          height="16"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.8"
+                          strokeLinecap="round"
+                        >
+                          <circle cx="10.8" cy="10.8" r="6.8" />
+                          <path d="m16 16 4.5 4.5" />
+                        </svg>
+                        <input
+                          type="search"
+                          value={folderSearchQueries[folder.id] ?? ''}
+                          placeholder="Rechercher dans ce dossier"
+                          onChange={(event) =>
+                            setFolderSearchQueries((currentQueries) => ({
+                              ...currentQueries,
+                              [folder.id]: event.target.value,
+                            }))
+                          }
+                        />
+                      </label>
+                    )}
+                    <button
+                      type="button"
+                      className="file-import-folder-action file-import-folder-control-action"
+                      aria-label={`Renommer le dossier ${folder.name}`}
+                      title={`Renommer le dossier ${folder.name}`}
+                      onClick={() => {
+                        setRenameValue(folder.name)
+                        setRenameTarget({
+                          type: 'folder',
+                          id: folder.id,
+                          name: folder.name,
+                        })
+                      }}
+                    >
+                      <svg
+                        aria-hidden="true"
+                        viewBox="0 0 24 24"
+                        width="18"
+                        height="18"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <path d="m15 5 4 4M4 20l4.3-.9L19 8.4 15.6 5 4.9 15.7 4 20Z" />
+                      </svg>
+                    </button>
+                    {folderFileCount > 0 && (
+                      <button
+                        type="button"
+                        className={`file-import-folder-sort${folderSortDirection ? ' is-active' : ''}`}
+                        aria-label={`Trier les randonnées dans ${folder.name} : ${folderSortLabel}`}
+                        aria-pressed={folderSortDirection !== null}
+                        title={`Trier les randonnées : ${folderSortLabel}`}
+                        onClick={() =>
+                          setFolderSortDirections((currentDirections) => {
+                            const currentDirection =
+                              currentDirections[folder.id] ?? null
+                            const nextDirection =
+                              currentDirection === null
+                                ? 'asc'
+                                : currentDirection === 'asc'
+                                  ? 'desc'
+                                  : null
+                            const nextDirections = { ...currentDirections }
+                            if (nextDirection) {
+                              nextDirections[folder.id] = nextDirection
+                            } else {
+                              delete nextDirections[folder.id]
+                            }
+                            return nextDirections
+                          })
+                        }
+                      >
+                        <SortIcon direction={folderSortDirection} />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="file-import-folder-action file-import-folder-control-action file-import-folder-delete"
+                      aria-label={`Supprimer le dossier ${folder.name}`}
+                      title={`Supprimer le dossier ${folder.name}`}
+                      onClick={() => requestFolderDeletion(folder.id)}
+                    >
                       <svg
                         aria-hidden="true"
                         viewBox="0 0 24 24"
@@ -1239,49 +1320,10 @@ export default function FileImportPanel({
                         stroke="currentColor"
                         strokeWidth="1.8"
                         strokeLinecap="round"
+                        strokeLinejoin="round"
                       >
-                        <circle cx="10.8" cy="10.8" r="6.8" />
-                        <path d="m16 16 4.5 4.5" />
+                        <path d="M4 7h16M10 11v6m4-6v6M5 7l1 14h12l1-14M9 7V4h6v3" />
                       </svg>
-                      <input
-                        type="search"
-                        value={folderSearchQueries[folder.id] ?? ''}
-                        placeholder="Rechercher dans ce dossier"
-                        onChange={(event) =>
-                          setFolderSearchQueries((currentQueries) => ({
-                            ...currentQueries,
-                            [folder.id]: event.target.value,
-                          }))
-                        }
-                      />
-                    </label>
-                    <button
-                      type="button"
-                      className={`file-import-folder-sort${folderSortDirection ? ' is-active' : ''}`}
-                      aria-label={`Trier les randonnées dans ${folder.name} : ${folderSortLabel}`}
-                      aria-pressed={folderSortDirection !== null}
-                      title={`Trier les randonnées : ${folderSortLabel}`}
-                      onClick={() =>
-                        setFolderSortDirections((currentDirections) => {
-                          const currentDirection =
-                            currentDirections[folder.id] ?? null
-                          const nextDirection =
-                            currentDirection === null
-                              ? 'asc'
-                              : currentDirection === 'asc'
-                                ? 'desc'
-                                : null
-                          const nextDirections = { ...currentDirections }
-                          if (nextDirection) {
-                            nextDirections[folder.id] = nextDirection
-                          } else {
-                            delete nextDirections[folder.id]
-                          }
-                          return nextDirections
-                        })
-                      }
-                    >
-                      <SortIcon direction={folderSortDirection} />
                     </button>
                   </li>
                 )

@@ -397,8 +397,9 @@ export default function Map({
     if (!map) return
 
     const bounds = new LngLatBounds()
+    const fileIds = new Set(centerTarget.fileIds)
     tracks
-      .filter((track) => track.fileId === centerTarget.fileId)
+      .filter((track) => fileIds.has(track.fileId))
       .flatMap((track) => track.geojson.features)
       .forEach((feature) => {
         feature.geometry.coordinates.forEach((position) => {

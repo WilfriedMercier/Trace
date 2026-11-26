@@ -541,8 +541,13 @@ export default function App() {
     setActiveControl((active) => (active === control ? null : active))
   }
 
+  const centerOnTracks = (fileIds, reserveProfileSpace = false) => {
+    if (fileIds.length === 0) return
+    setCenterTarget({ fileIds, reserveProfileSpace })
+  }
+
   const centerOnTrack = (fileId) => {
-    setCenterTarget({ fileId, reserveProfileSpace: true })
+    centerOnTracks([fileId], true)
   }
 
   const renameTrack = (fileId, displayName) => {
@@ -623,6 +628,10 @@ export default function App() {
           onCenterFile={(fileId) => {
             centerOnTrack(fileId)
             setActiveProfileFileId(fileId)
+            setHoveredPoint(null)
+          }}
+          onCenterFolder={(fileIds) => {
+            centerOnTracks(fileIds, Boolean(activeProfileTrack))
             setHoveredPoint(null)
           }}
         />
