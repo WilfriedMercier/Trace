@@ -10,6 +10,8 @@ import { summarizeTrack } from './elevationProfile.js'
 import { parseTrackFile } from './trackFiles.js'
 
 const ACCEPTED_FILE_TYPES = /\.(geojson|json|gpx)$/i
+const FILE_DRAG_TYPE = 'application/x-trace-hike'
+const FOLDER_DRAG_TYPE = 'application/x-trace-folder'
 const FILE_NAME_COLLATOR = new Intl.Collator('fr', {
   numeric: true,
   sensitivity: 'base',
@@ -73,6 +75,92 @@ function fuzzyMatchesName(name, query) {
   return false
 }
 
+function sortFileNames(fileNames, direction, getFileDisplayName) {
+  return [...fileNames].sort((first, second) => {
+    if (!direction) return 0
+
+    const comparison = FILE_NAME_COLLATOR.compare(
+      getFileDisplayName(first),
+      getFileDisplayName(second),
+    )
+    const stableComparison =
+      comparison ||
+      FILE_NAME_COLLATOR.compare(
+        getDisplayName(first),
+        getDisplayName(second),
+      )
+    return direction === 'asc' ? stableComparison : -stableComparison
+  })
+}
+
+function SortIcon({ direction }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width="18"
+      height="18"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {direction === 'asc' ? (
+        <>
+          <path d="M5 5v14m0 0-3-3m3 3 3-3" />
+          <text
+            x="12"
+            y="10"
+            fill="currentColor"
+            stroke="none"
+            fontSize="8"
+            fontWeight="600"
+          >
+            A
+          </text>
+          <text
+            x="12"
+            y="20"
+            fill="currentColor"
+            stroke="none"
+            fontSize="8"
+            fontWeight="600"
+          >
+            Z
+          </text>
+        </>
+      ) : direction === 'desc' ? (
+        <>
+          <path d="M5 19V5m0 0-3 3m3-3 3 3" />
+          <text
+            x="12"
+            y="10"
+            fill="currentColor"
+            stroke="none"
+            fontSize="8"
+            fontWeight="600"
+          >
+            Z
+          </text>
+          <text
+            x="12"
+            y="20"
+            fill="currentColor"
+            stroke="none"
+            fontSize="8"
+            fontWeight="600"
+          >
+            A
+          </text>
+        </>
+      ) : (
+        <path d="M7 4v16m0 0-3-3m3 3 3-3M17 20V4m0 0 3 3m-3-3-3 3" />
+      )}
+    </svg>
+  )
+}
+
 export default function FileImportPanel({
   resetSignal,
   tracks,
@@ -85,20 +173,33 @@ export default function FileImportPanel({
   const listId = useId()
   const fileInputRef = useRef(null)
   const triggerRef = useRef(null)
+  const folderDeleteDialogRef = useRef(null)
+  const fileDeleteDialogRef = useRef(null)
+  const renameDialogRef = useRef(null)
   const draggedFileRef = useRef(null)
+  const draggedFolderRef = useRef(null)
   const resetGenerationRef = useRef(0)
   const fileNamesRef = useRef(new Set())
   const processingNamesRef = useRef(new Set())
   const [isOpen, setIsOpen] = useState(false)
   const [isDragging, setIsDragging] = useState(false)
   const [files, setFiles] = useState([])
+  const [folders, setFolders] = useState([])
+  const [folderByFileId, setFolderByFileId] = useState({})
+  const [folderSearchQueries, setFolderSearchQueries] = useState({})
+  const [folderSortDirections, setFolderSortDirections] = useState({})
+  const [collapsedFolders, setCollapsedFolders] = useState(() => new Set())
   const [expandedFiles, setExpandedFiles] = useState(() => new Set())
   const [searchQuery, setSearchQuery] = useState('')
   const [sortDirection, setSortDirection] = useState(null)
   const [dropTarget, setDropTarget] = useState(null)
+  const [folderDropTargetId, setFolderDropTargetId] = useState(null)
+  const [folderOrderDropTarget, setFolderOrderDropTarget] = useState(null)
   const [error, setError] = useState('')
-  const [editingFileId, setEditingFileId] = useState(null)
+  const [fileDeletion, setFileDeletion] = useState(null)
+  const [renameTarget, setRenameTarget] = useState(null)
   const [renameValue, setRenameValue] = useState('')
+  const [folderDeletion, setFolderDeletion] = useState(null)
 
   useLayoutEffect(() => {
     if (resetSignal === 0) return
@@ -107,15 +208,25 @@ export default function FileImportPanel({
     fileNamesRef.current.clear()
     processingNamesRef.current.clear()
     draggedFileRef.current = null
+    draggedFolderRef.current = null
     setIsDragging(false)
     setFiles([])
+    setFolders([])
+    setFolderByFileId({})
+    setFolderSearchQueries({})
+    setFolderSortDirections({})
+    setCollapsedFolders(new Set())
     setExpandedFiles(new Set())
     setSearchQuery('')
     setSortDirection(null)
     setDropTarget(null)
+    setFolderDropTargetId(null)
+    setFolderOrderDropTarget(null)
     setError('')
-    setEditingFileId(null)
+    setFileDeletion(null)
+    setRenameTarget(null)
     setRenameValue('')
+    setFolderDeletion(null)
   }, [resetSignal])
 
   useEffect(() => {
@@ -125,8 +236,37 @@ export default function FileImportPanel({
       if (event.key !== 'Escape') return
       if (
         event.target instanceof Element &&
-        event.target.closest('dialog[open]')
+        event.target.closest('.file-import-search')
       ) {
+        event.preventDefault()
+        event.stopPropagation()
+        event.target.blur()
+        return
+      }
+      const activeDialog =
+        event.target instanceof Element
+          ? event.target.closest('dialog[open]')
+          : null
+      if (
+        activeDialog &&
+        [
+          folderDeleteDialogRef.current,
+          fileDeleteDialogRef.current,
+          renameDialogRef.current,
+        ].includes(activeDialog)
+      ) {
+        event.preventDefault()
+        event.stopPropagation()
+        if (activeDialog === folderDeleteDialogRef.current) {
+          setFolderDeletion(null)
+        } else if (activeDialog === fileDeleteDialogRef.current) {
+          setFileDeletion(null)
+        } else {
+          setRenameTarget(null)
+        }
+        return
+      }
+      if (activeDialog) {
         return
       }
 
@@ -139,6 +279,27 @@ export default function FileImportPanel({
     window.addEventListener('keydown', closeOnEscape, true)
     return () => window.removeEventListener('keydown', closeOnEscape, true)
   }, [isOpen])
+
+  useEffect(() => {
+    const dialog = folderDeleteDialogRef.current
+    if (!dialog) return
+    if (folderDeletion && !dialog.open) dialog.showModal()
+    if (!folderDeletion && dialog.open) dialog.close()
+  }, [folderDeletion])
+
+  useEffect(() => {
+    const dialog = fileDeleteDialogRef.current
+    if (!dialog) return
+    if (fileDeletion && !dialog.open) dialog.showModal()
+    if (!fileDeletion && dialog.open) dialog.close()
+  }, [fileDeletion])
+
+  useEffect(() => {
+    const dialog = renameDialogRef.current
+    if (!dialog) return
+    if (renameTarget && !dialog.open) dialog.showModal()
+    if (!renameTarget && dialog.open) dialog.close()
+  }, [renameTarget])
 
   const addFiles = async (fileList) => {
     const incomingFiles = Array.from(fileList)
@@ -205,6 +366,103 @@ export default function FileImportPanel({
     addFiles(event.dataTransfer.files ?? [])
   }
 
+  const createFolder = () => {
+    const id = crypto.randomUUID()
+    const existingNames = new Set(
+      folders.map((folder) => folder.name.trim().toLocaleLowerCase()),
+    )
+    let number = 1
+    while (existingNames.has(`dossier ${number}`)) number += 1
+    const name = `Dossier ${number}`
+    setFolders((currentFolders) => [...currentFolders, { id, name }])
+  }
+
+  const toggleFolder = (folderId) => {
+    setCollapsedFolders((currentFolders) => {
+      const nextFolders = new Set(currentFolders)
+      if (nextFolders.has(folderId)) {
+        nextFolders.delete(folderId)
+      } else {
+        nextFolders.add(folderId)
+      }
+      return nextFolders
+    })
+  }
+
+  const requestFolderDeletion = (folderId) => {
+    const folder = folders.find((currentFolder) => currentFolder.id === folderId)
+    if (!folder) return
+
+    const folderFiles = files.filter(
+      (fileName) => folderByFileId[fileName.toLocaleLowerCase()] === folderId,
+    )
+    setFolderDeletion({
+      folderId,
+      folderName: folder.name,
+      files: folderFiles.map((fileName) => ({
+        fileId: fileName.toLocaleLowerCase(),
+        displayName: getFileDisplayName(fileName),
+      })),
+    })
+  }
+
+  const confirmFolderDeletion = () => {
+    if (!folderDeletion) return
+
+    const { folderId, files: folderFiles } = folderDeletion
+    const fileIds = new Set(folderFiles.map(({ fileId }) => fileId))
+    folderFiles.forEach(({ fileId }) => {
+      onDeleteFile(fileId)
+      fileNamesRef.current.delete(fileId)
+    })
+    setFiles((currentFiles) =>
+      currentFiles.filter(
+        (fileName) => !fileIds.has(fileName.toLocaleLowerCase()),
+      ),
+    )
+    setFolders((currentFolders) =>
+      currentFolders.filter((currentFolder) => currentFolder.id !== folderId),
+    )
+    setFolderByFileId((currentFolders) => {
+      const nextFolders = { ...currentFolders }
+      Object.entries(nextFolders).forEach(([fileId, assignedFolderId]) => {
+        if (assignedFolderId === folderId) delete nextFolders[fileId]
+      })
+      return nextFolders
+    })
+    setExpandedFiles((currentFiles) =>
+      new Set([...currentFiles].filter((fileId) => !fileIds.has(fileId))),
+    )
+    setCollapsedFolders((currentFolders) => {
+      const nextFolders = new Set(currentFolders)
+      nextFolders.delete(folderId)
+      return nextFolders
+    })
+    setFolderSearchQueries((currentQueries) => {
+      const nextQueries = { ...currentQueries }
+      delete nextQueries[folderId]
+      return nextQueries
+    })
+    setFolderSortDirections((currentDirections) => {
+      const nextDirections = { ...currentDirections }
+      delete nextDirections[folderId]
+      return nextDirections
+    })
+    setRenameTarget((currentTarget) => {
+      if (!currentTarget) return null
+      if (currentTarget.type === 'folder') {
+        return currentTarget.id === folderId ? null : currentTarget
+      }
+      return fileIds.has(currentTarget.id) ? null : currentTarget
+    })
+    if (draggedFolderRef.current === folderId) draggedFolderRef.current = null
+    setFolderDropTargetId((currentFolderId) =>
+      currentFolderId === folderId ? null : currentFolderId,
+    )
+    setFolderOrderDropTarget(null)
+    setFolderDeletion(null)
+  }
+
   const toggleFileDetails = (fileName) => {
     const key = fileName.toLocaleLowerCase()
     setExpandedFiles((currentFiles) => {
@@ -218,15 +476,14 @@ export default function FileImportPanel({
     })
   }
 
-  const handleDeleteFile = (fileId, displayName) => {
-    if (
-      !window.confirm(
-        `Supprimer la randonnée « ${displayName} » ? Cette action est définitive.`,
-      )
-    ) {
-      return
-    }
+  const requestFileDeletion = (fileId, displayName) => {
+    setFileDeletion({ fileId, displayName })
+  }
 
+  const confirmFileDeletion = () => {
+    if (!fileDeletion) return
+
+    const { fileId } = fileDeletion
     onDeleteFile(fileId)
     fileNamesRef.current.delete(fileId)
     setFiles((currentFiles) =>
@@ -239,28 +496,66 @@ export default function FileImportPanel({
       nextFiles.delete(fileId)
       return nextFiles
     })
-    setEditingFileId((currentFileId) =>
-      currentFileId === fileId ? null : currentFileId,
+    setFolderByFileId((currentFolders) => {
+      const nextFolders = { ...currentFolders }
+      delete nextFolders[fileId]
+      return nextFolders
+    })
+    setRenameTarget((currentTarget) =>
+      currentTarget?.type === 'file' && currentTarget.id === fileId
+        ? null
+        : currentTarget,
     )
+    setFileDeletion(null)
   }
 
-  const commitRename = (event, fileId) => {
+  const commitRename = (event) => {
     event.preventDefault()
-    const displayName = renameValue.trim()
-    if (!displayName) return
+    const name = renameValue.trim()
+    if (!name || !renameTarget) return
 
-    onRenameFile(fileId, displayName)
-    setEditingFileId(null)
+    if (renameTarget.type === 'file') {
+      onRenameFile(renameTarget.id, name)
+    } else {
+      setFolders((currentFolders) =>
+        currentFolders.map((folder) =>
+          folder.id === renameTarget.id ? { ...folder, name } : folder,
+        ),
+      )
+    }
+    setRenameTarget(null)
   }
 
   const handleFileDragStart = (event, fileName) => {
+    draggedFolderRef.current = null
     draggedFileRef.current = fileName
+    setFolderOrderDropTarget(null)
     event.dataTransfer.effectAllowed = 'move'
-    event.dataTransfer.setData('text/plain', fileName)
+    event.dataTransfer.setData(FILE_DRAG_TYPE, fileName)
+  }
+
+  const isHikeDrag = (event) =>
+    Boolean(draggedFileRef.current) ||
+    Array.from(event.dataTransfer.types).includes(FILE_DRAG_TYPE)
+
+  const isFolderDrag = (event) =>
+    Boolean(draggedFolderRef.current) ||
+    Array.from(event.dataTransfer.types).includes(FOLDER_DRAG_TYPE)
+
+  const handleFolderDragStart = (event, folderId) => {
+    draggedFileRef.current = null
+    draggedFolderRef.current = folderId
+    setDropTarget(null)
+    setFolderDropTargetId(null)
+    setFolderOrderDropTarget(null)
+    event.dataTransfer.effectAllowed = 'move'
+    event.dataTransfer.setData(FOLDER_DRAG_TYPE, folderId)
   }
 
   const handleFileDragOver = (event, fileName) => {
+    if (!isHikeDrag(event)) return
     event.preventDefault()
+    event.stopPropagation()
     event.dataTransfer.dropEffect = 'move'
 
     const bounds = event.currentTarget.getBoundingClientRect()
@@ -270,48 +565,233 @@ export default function FileImportPanel({
     })
   }
 
-  const handleFileDrop = (event, targetFileName) => {
+  const clearFileDrag = () => {
+    draggedFileRef.current = null
+    setDropTarget(null)
+    setFolderDropTargetId(null)
+    setFolderOrderDropTarget(null)
+  }
+
+  const clearFolderDrag = () => {
+    draggedFolderRef.current = null
+    setDropTarget(null)
+    setFolderDropTargetId(null)
+    setFolderOrderDropTarget(null)
+  }
+
+  const handleFileDrop = (event, targetFileName, targetFolderId) => {
+    if (!isHikeDrag(event)) return
     event.preventDefault()
+    event.stopPropagation()
     const sourceFileName =
-      draggedFileRef.current || event.dataTransfer.getData('text/plain')
+      draggedFileRef.current || event.dataTransfer.getData(FILE_DRAG_TYPE)
     const bounds = event.currentTarget.getBoundingClientRect()
     const position =
       event.clientY < bounds.top + bounds.height / 2 ? 'before' : 'after'
 
-    if (sourceFileName && sourceFileName !== targetFileName) {
-      const reorderedVisibleFiles = [...visibleFiles]
-      const sourceIndex = reorderedVisibleFiles.indexOf(sourceFileName)
-      const targetIndex = reorderedVisibleFiles.indexOf(targetFileName)
-      if (sourceIndex !== -1 && targetIndex !== -1) {
-        const [movedFile] = reorderedVisibleFiles.splice(sourceIndex, 1)
-        const adjustedTargetIndex = reorderedVisibleFiles.indexOf(targetFileName)
-        const insertIndex =
-          adjustedTargetIndex + (position === 'after' ? 1 : 0)
-        reorderedVisibleFiles.splice(insertIndex, 0, movedFile)
+    const sourceFileId = sourceFileName?.toLocaleLowerCase()
+    const targetFileId = targetFileName.toLocaleLowerCase()
+    const sourceFolderId = folderByFileId[sourceFileId] ?? null
 
-        const didReorder = !reorderedVisibleFiles.every(
-          (fileName, index) => fileName === visibleFiles[index],
-        )
-        if (didReorder) {
-          const visibleFileNames = new Set(
-            visibleFiles.map((fileName) => fileName.toLocaleLowerCase()),
+    if (sourceFileId && sourceFileId !== targetFileId) {
+      if (sourceFolderId !== targetFolderId) {
+        setFolderByFileId((currentFolders) => {
+          const nextFolders = { ...currentFolders }
+          if (targetFolderId) {
+            nextFolders[sourceFileId] = targetFolderId
+          } else {
+            delete nextFolders[sourceFileId]
+          }
+          return nextFolders
+        })
+        setFiles((currentFiles) => {
+          const nextFiles = currentFiles.filter(
+            (fileName) => fileName.toLocaleLowerCase() !== sourceFileId,
           )
-          setFiles((currentFiles) => {
-            let visibleIndex = 0
-            return currentFiles.map((fileName) =>
-              visibleFileNames.has(fileName.toLocaleLowerCase())
-                ? reorderedVisibleFiles[visibleIndex++]
-                : fileName,
-            )
+          const targetIndex = nextFiles.findIndex(
+            (fileName) => fileName.toLocaleLowerCase() === targetFileId,
+          )
+          if (targetIndex === -1) return currentFiles
+          nextFiles.splice(
+            targetIndex + (position === 'after' ? 1 : 0),
+            0,
+            sourceFileName,
+          )
+          return nextFiles
+        })
+        setSortDirection(null)
+        if (targetFolderId) {
+          setFolderSortDirections((currentDirections) => {
+            const nextDirections = { ...currentDirections }
+            delete nextDirections[targetFolderId]
+            return nextDirections
           })
-          setSortDirection(null)
+        }
+      } else {
+        const visibleGroupFiles =
+          targetFolderId === null
+            ? rootFiles
+            : (visibleFilesByFolder.get(targetFolderId) ?? [])
+        const reorderedVisibleFiles = [...visibleGroupFiles]
+        const sourceIndex = reorderedVisibleFiles.findIndex(
+          (fileName) => fileName.toLocaleLowerCase() === sourceFileId,
+        )
+        const targetIndex = reorderedVisibleFiles.findIndex(
+          (fileName) => fileName.toLocaleLowerCase() === targetFileId,
+        )
+        if (sourceIndex !== -1 && targetIndex !== -1) {
+          const [movedFile] = reorderedVisibleFiles.splice(sourceIndex, 1)
+          const adjustedTargetIndex = reorderedVisibleFiles.findIndex(
+            (fileName) => fileName.toLocaleLowerCase() === targetFileId,
+          )
+          const insertIndex =
+            adjustedTargetIndex + (position === 'after' ? 1 : 0)
+          reorderedVisibleFiles.splice(insertIndex, 0, movedFile)
+
+          const didReorder = !reorderedVisibleFiles.every(
+            (fileName, index) => fileName === visibleGroupFiles[index],
+          )
+          if (didReorder) {
+            const visibleFileIds = new Set(
+              visibleGroupFiles.map((fileName) =>
+                fileName.toLocaleLowerCase(),
+              ),
+            )
+            setFiles((currentFiles) => {
+              let visibleIndex = 0
+              return currentFiles.map((fileName) =>
+                visibleFileIds.has(fileName.toLocaleLowerCase())
+                  ? reorderedVisibleFiles[visibleIndex++]
+                  : fileName,
+              )
+            })
+            setSortDirection(null)
+            if (targetFolderId) {
+              setFolderSortDirections((currentDirections) => {
+                const nextDirections = { ...currentDirections }
+                delete nextDirections[targetFolderId]
+                return nextDirections
+              })
+            }
+          }
         }
       }
-
     }
 
-    draggedFileRef.current = null
-    setDropTarget(null)
+    clearFileDrag()
+  }
+
+  const handleFolderDragOver = (event, folderId) => {
+    if (isFolderDrag(event)) {
+      if (draggedFolderRef.current === folderId) return
+      event.preventDefault()
+      event.stopPropagation()
+      event.dataTransfer.dropEffect = 'move'
+      const bounds = event.currentTarget.getBoundingClientRect()
+      setFolderOrderDropTarget({
+        folderId,
+        position: event.clientY < bounds.top + bounds.height / 2 ? 'before' : 'after',
+      })
+      setFolderDropTargetId(null)
+      return
+    }
+
+    if (!isHikeDrag(event)) return
+    event.preventDefault()
+    event.stopPropagation()
+    event.dataTransfer.dropEffect = 'move'
+    setFolderDropTargetId(folderId)
+    setFolderOrderDropTarget(null)
+  }
+
+  const handleFolderDrop = (event, folderId) => {
+    if (isFolderDrag(event)) {
+      event.preventDefault()
+      event.stopPropagation()
+      const sourceFolderId =
+        draggedFolderRef.current || event.dataTransfer.getData(FOLDER_DRAG_TYPE)
+      if (sourceFolderId && sourceFolderId !== folderId) {
+        setSortDirection(null)
+        const bounds = event.currentTarget.getBoundingClientRect()
+        const position =
+          event.clientY < bounds.top + bounds.height / 2 ? 'before' : 'after'
+        setFolders((currentFolders) => {
+          const nextFolders = [...currentFolders]
+          const sourceIndex = nextFolders.findIndex(
+            (folder) => folder.id === sourceFolderId,
+          )
+          const targetIndex = nextFolders.findIndex(
+            (folder) => folder.id === folderId,
+          )
+          if (sourceIndex === -1 || targetIndex === -1) return currentFolders
+
+          const [movedFolder] = nextFolders.splice(sourceIndex, 1)
+          const adjustedTargetIndex = nextFolders.findIndex(
+            (folder) => folder.id === folderId,
+          )
+          nextFolders.splice(
+            adjustedTargetIndex + (position === 'after' ? 1 : 0),
+            0,
+            movedFolder,
+          )
+          return nextFolders
+        })
+      }
+      clearFolderDrag()
+      return
+    }
+
+    if (!isHikeDrag(event)) return
+    event.preventDefault()
+    event.stopPropagation()
+    const sourceFileName =
+      draggedFileRef.current || event.dataTransfer.getData(FILE_DRAG_TYPE)
+    if (sourceFileName) {
+      const sourceFileId = sourceFileName.toLocaleLowerCase()
+      setFolderByFileId((currentFolders) => ({
+        ...currentFolders,
+        [sourceFileId]: folderId,
+      }))
+      setFiles((currentFiles) => [
+        ...currentFiles.filter(
+          (fileName) => fileName.toLocaleLowerCase() !== sourceFileId,
+        ),
+        sourceFileName,
+      ])
+      setSortDirection(null)
+    }
+    clearFileDrag()
+  }
+
+  const handleRootDrop = (event) => {
+    if (
+      event.target.closest(
+        '.file-import-file, .file-import-folder, .file-import-folder-controls, .file-import-folder-no-results',
+      )
+    ) {
+      return
+    }
+    if (!isHikeDrag(event)) return
+    event.preventDefault()
+    event.stopPropagation()
+    const sourceFileName =
+      draggedFileRef.current || event.dataTransfer.getData(FILE_DRAG_TYPE)
+    if (sourceFileName) {
+      const sourceFileId = sourceFileName.toLocaleLowerCase()
+      setFolderByFileId((currentFolders) => {
+        const nextFolders = { ...currentFolders }
+        delete nextFolders[sourceFileId]
+        return nextFolders
+      })
+      setFiles((currentFiles) => [
+        ...currentFiles.filter(
+          (fileName) => fileName.toLocaleLowerCase() !== sourceFileId,
+        ),
+        sourceFileName,
+      ])
+      setSortDirection(null)
+    }
+    clearFileDrag()
   }
 
   const normalizedQuery = normalizeSearchText(searchQuery.trim())
@@ -321,28 +801,52 @@ export default function FileImportPanel({
     const track = getFileTrack(fileName)
     return track ? getTrackDisplayName(track) : getDisplayName(fileName)
   }
-  const visibleFiles = files
-    .filter((fileName) =>
+  const matchesGlobalQuery = (fileName) =>
+    fuzzyMatchesName(
+      normalizeSearchText(getFileDisplayName(fileName)),
+      normalizedQuery,
+    )
+  const folderViews = folders.map((folder) => {
+    const fileNames = files.filter(
+      (fileName) => folderByFileId[fileName.toLocaleLowerCase()] === folder.id,
+    )
+    const folderMatchesGlobalQuery =
+      !normalizedQuery ||
+      fuzzyMatchesName(
+        normalizeSearchText(folder.name),
+        normalizedQuery,
+      )
+    const matchingFolderFiles = folderMatchesGlobalQuery
+      ? fileNames
+      : fileNames.filter(matchesGlobalQuery)
+    const folderQuery = normalizeSearchText(
+      (folderSearchQueries[folder.id] ?? '').trim(),
+    )
+    const matchingFolderQueryFiles = matchingFolderFiles.filter((fileName) =>
       fuzzyMatchesName(
         normalizeSearchText(getFileDisplayName(fileName)),
-        normalizedQuery,
+        folderQuery,
       ),
     )
-    .sort((first, second) => {
-      if (!sortDirection) return 0
+    const folderSortDirection =
+      folderSortDirections[folder.id] ?? sortDirection
+    const visibleFolderFiles = sortFileNames(
+      matchingFolderQueryFiles,
+      folderSortDirection,
+      getFileDisplayName,
+    )
 
-      const comparison = FILE_NAME_COLLATOR.compare(
-        getFileDisplayName(first),
-        getFileDisplayName(second),
-      )
-      const stableComparison =
-        comparison ||
-        FILE_NAME_COLLATOR.compare(
-          getDisplayName(first),
-          getDisplayName(second),
-        )
-      return sortDirection === 'asc' ? stableComparison : -stableComparison
-    })
+    return {
+      folder,
+      fileCount: fileNames.length,
+      folderMatchesGlobalQuery,
+      visibleFiles: visibleFolderFiles,
+      isVisible:
+        !normalizedQuery ||
+        folderMatchesGlobalQuery ||
+        matchingFolderFiles.length > 0,
+    }
+  })
   const sortLabel =
     sortDirection === 'asc'
       ? 'A → Z'
@@ -353,6 +857,65 @@ export default function FileImportPanel({
     () => new Map(tracks.map((track) => [track.fileId, summarizeTrack(track)])),
     [tracks],
   )
+  const rootFiles = sortFileNames(
+    files.filter(
+      (fileName) =>
+        !folderByFileId[fileName.toLocaleLowerCase()] &&
+        matchesGlobalQuery(fileName),
+    ),
+    sortDirection,
+    getFileDisplayName,
+  )
+  const visibleFilesByFolder = new Map(
+    folderViews.map(({ folder, visibleFiles }) => [folder.id, visibleFiles]),
+  )
+  const topLevelGroups = []
+  folderViews.forEach((folderView) => {
+    const { folder, fileCount } = folderView
+    if (!folderView.isVisible) return
+
+    const entries = [
+      {
+        type: 'folder',
+        folder,
+        folderFileCount: fileCount,
+      },
+    ]
+    if (fileCount > 0 && !collapsedFolders.has(folder.id)) {
+      entries.push({ type: 'folder-controls', folder })
+      if (folderView.visibleFiles.length === 0) {
+        entries.push({ type: 'folder-no-results', folder })
+      }
+      folderView.visibleFiles.forEach((fileName) =>
+        entries.push({
+          type: 'file',
+          fileName,
+          folderId: folder.id,
+        }),
+      )
+    }
+    topLevelGroups.push({ name: folder.name, entries })
+  })
+  rootFiles.forEach((fileName) =>
+    topLevelGroups.push({
+      name: getFileDisplayName(fileName),
+      entries: [
+        {
+          type: 'file',
+          fileName,
+          folderId: null,
+        },
+      ],
+    }),
+  )
+  if (sortDirection) {
+    topLevelGroups.sort((first, second) => {
+      const comparison = FILE_NAME_COLLATOR.compare(first.name, second.name)
+      return sortDirection === 'asc' ? comparison : -comparison
+    })
+  }
+  const listEntries = []
+  topLevelGroups.forEach(({ entries }) => listEntries.push(...entries))
 
   return (
     <>
@@ -406,7 +969,22 @@ export default function FileImportPanel({
         aria-labelledby="file-import-title"
         aria-hidden={!isOpen}
       >
-        <div className="file-import-content">
+        <div
+          className="file-import-content"
+          onDragOver={(event) => {
+            if (!isHikeDrag(event)) return
+            if (
+              event.target.closest(
+                '.file-import-file, .file-import-folder, .file-import-folder-controls, .file-import-folder-no-results',
+              )
+            ) {
+              return
+            }
+            event.preventDefault()
+            event.dataTransfer.dropEffect = 'move'
+          }}
+          onDrop={handleRootDrop}
+        >
           <header className="file-import-header">
             <div>
               <p className="file-import-eyebrow">Données</p>
@@ -414,10 +992,10 @@ export default function FileImportPanel({
             </div>
           </header>
 
-          {files.length > 0 && (
+          {(files.length > 0 || folders.length > 0) && (
             <div className="file-import-controls">
               <label className="file-import-search">
-                <span className="sr-only">Rechercher un fichier</span>
+                <span className="sr-only">Rechercher un fichier ou un dossier</span>
                 <svg
                   aria-hidden="true"
                   viewBox="0 0 24 24"
@@ -434,36 +1012,299 @@ export default function FileImportPanel({
                 <input
                   type="search"
                   value={searchQuery}
-                  placeholder="Rechercher un fichier"
+                  placeholder="Rechercher un fichier ou un dossier"
                   onChange={(event) => setSearchQuery(event.target.value)}
                 />
               </label>
-              <button
-                type="button"
-                className={`file-import-sort${sortDirection ? ' is-active' : ''}`}
-                aria-label={`Mode de tri actuel : ${sortLabel}`}
-                aria-pressed={sortDirection !== null}
-                onClick={() =>
-                  setSortDirection((direction) =>
-                    direction === null
-                      ? 'asc'
-                      : direction === 'asc'
-                        ? 'desc'
-                        : null,
-                  )
-                }
-              >
-                {sortLabel}
-              </button>
+              {files.length > 0 && (
+                <button
+                  type="button"
+                  className="file-import-create-folder"
+                  aria-label="Nouveau dossier"
+                  title="Nouveau dossier"
+                  onClick={createFolder}
+                >
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    width="18"
+                    height="18"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" />
+                    <path d="M12 10v6m-3-3h6" />
+                  </svg>
+                </button>
+              )}
+              {(files.length > 0 || folders.length > 1) && (
+                <button
+                  type="button"
+                  className={`file-import-sort${sortDirection ? ' is-active' : ''}`}
+                  aria-label={`Trier les dossiers et les randonnées : ${sortLabel}`}
+                  aria-pressed={sortDirection !== null}
+                  title={`Trier les dossiers et les randonnées : ${sortLabel}`}
+                  onClick={() =>
+                    setSortDirection((direction) =>
+                      direction === null
+                        ? 'asc'
+                        : direction === 'asc'
+                          ? 'desc'
+                          : null,
+                    )
+                  }
+                >
+                  <SortIcon direction={sortDirection} />
+                </button>
+              )}
             </div>
           )}
 
           <ul
             className="file-import-file-list"
-            aria-label="Fichiers chargés"
+            aria-label="Fichiers et dossiers chargés"
             aria-live="polite"
           >
-            {visibleFiles.map((fileName, index) => {
+            {listEntries.map((entry, index) => {
+              if (entry.type === 'folder') {
+                const { folder, folderFileCount } = entry
+                const isExpanded = !collapsedFolders.has(folder.id)
+                const folderLabel = `${folderFileCount} randonnée${folderFileCount === 1 ? '' : 's'}`
+                const isOrderDropTarget =
+                  folderOrderDropTarget?.folderId === folder.id
+
+                return (
+                  <li
+                    className={`file-import-folder${folderDropTargetId === folder.id ? ' is-drop-target' : ''}${isOrderDropTarget ? ` is-order-drop-target-${folderOrderDropTarget.position}` : ''}`}
+                    key={`folder-${folder.id}`}
+                    onDragStart={(event) => {
+                      if (
+                        !(event.target instanceof Element) ||
+                        !event.target.closest('.file-import-folder-drag-handle')
+                      ) {
+                        event.preventDefault()
+                        return
+                      }
+                      handleFolderDragStart(event, folder.id)
+                    }}
+                    onDragEnd={clearFolderDrag}
+                    onDragOver={(event) =>
+                      handleFolderDragOver(event, folder.id)
+                    }
+                    onDrop={(event) => handleFolderDrop(event, folder.id)}
+                    onDragLeave={(event) => {
+                      if (!event.currentTarget.contains(event.relatedTarget)) {
+                        setFolderDropTargetId(null)
+                        setFolderOrderDropTarget(null)
+                      }
+                    }}
+                  >
+                    <div className="file-import-folder-header">
+                      <span
+                        className="file-import-folder-drag-handle"
+                        draggable="true"
+                        aria-hidden="true"
+                      >
+                        <svg
+                          aria-hidden="true"
+                          viewBox="0 0 16 20"
+                          width="12"
+                          height="16"
+                          fill="currentColor"
+                        >
+                          <circle cx="5" cy="4" r="1.2" />
+                          <circle cx="11" cy="4" r="1.2" />
+                          <circle cx="5" cy="10" r="1.2" />
+                          <circle cx="11" cy="10" r="1.2" />
+                          <circle cx="5" cy="16" r="1.2" />
+                          <circle cx="11" cy="16" r="1.2" />
+                        </svg>
+                      </span>
+                      {folderFileCount > 0 && (
+                        <button
+                          type="button"
+                          className="file-import-folder-toggle"
+                          aria-label={`${isExpanded ? 'Réduire' : 'Développer'} le dossier ${folder.name}`}
+                          aria-expanded={isExpanded}
+                          onClick={() => toggleFolder(folder.id)}
+                        >
+                          <svg
+                            aria-hidden="true"
+                            viewBox="0 0 24 24"
+                            width="18"
+                            height="18"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          >
+                            <path d="m6 9 6 6 6-6" />
+                          </svg>
+                        </button>
+                      )}
+                      <span className="file-import-folder-name">
+                        {folder.name}
+                      </span>
+                      <span className="file-import-folder-count">
+                        {folderLabel}
+                      </span>
+                      <button
+                        type="button"
+                        className="file-import-folder-action"
+                        aria-label={`Renommer le dossier ${folder.name}`}
+                        title={`Renommer le dossier ${folder.name}`}
+                        onClick={() => {
+                          setRenameValue(folder.name)
+                          setRenameTarget({
+                            type: 'folder',
+                            id: folder.id,
+                            name: folder.name,
+                          })
+                        }}
+                      >
+                        <svg
+                          aria-hidden="true"
+                          viewBox="0 0 24 24"
+                          width="16"
+                          height="16"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.8"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <path d="m15 5 4 4M4 20l4.3-.9L19 8.4 15.6 5 4.9 15.7 4 20Z" />
+                        </svg>
+                      </button>
+                      <button
+                        type="button"
+                        className="file-import-folder-action file-import-folder-delete"
+                        aria-label={`Supprimer le dossier ${folder.name}`}
+                        title={`Supprimer le dossier ${folder.name}`}
+                        onClick={() => requestFolderDeletion(folder.id)}
+                      >
+                        <svg
+                          aria-hidden="true"
+                          viewBox="0 0 24 24"
+                          width="16"
+                          height="16"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.8"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <path d="M4 7h16M10 11v6m4-6v6M5 7l1 14h12l1-14M9 7V4h6v3" />
+                        </svg>
+                      </button>
+                    </div>
+                  </li>
+                )
+              }
+
+              if (entry.type === 'folder-controls') {
+                const { folder } = entry
+                const folderSortDirection =
+                  folderSortDirections[folder.id] ?? null
+                const folderSortLabel =
+                  folderSortDirection === 'asc'
+                    ? 'A → Z'
+                    : folderSortDirection === 'desc'
+                      ? 'Z → A'
+                      : 'Sans tri'
+
+                return (
+                  <li
+                    className="file-import-folder-controls"
+                    key={`folder-controls-${folder.id}`}
+                    onDragOver={(event) =>
+                      handleFolderDragOver(event, folder.id)
+                    }
+                    onDrop={(event) => handleFolderDrop(event, folder.id)}
+                  >
+                    <label className="file-import-folder-search">
+                      <span className="sr-only">
+                        Rechercher dans {folder.name}
+                      </span>
+                      <svg
+                        aria-hidden="true"
+                        viewBox="0 0 24 24"
+                        width="16"
+                        height="16"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                        strokeLinecap="round"
+                      >
+                        <circle cx="10.8" cy="10.8" r="6.8" />
+                        <path d="m16 16 4.5 4.5" />
+                      </svg>
+                      <input
+                        type="search"
+                        value={folderSearchQueries[folder.id] ?? ''}
+                        placeholder="Rechercher dans ce dossier"
+                        onChange={(event) =>
+                          setFolderSearchQueries((currentQueries) => ({
+                            ...currentQueries,
+                            [folder.id]: event.target.value,
+                          }))
+                        }
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className={`file-import-folder-sort${folderSortDirection ? ' is-active' : ''}`}
+                      aria-label={`Trier les randonnées dans ${folder.name} : ${folderSortLabel}`}
+                      aria-pressed={folderSortDirection !== null}
+                      title={`Trier les randonnées : ${folderSortLabel}`}
+                      onClick={() =>
+                        setFolderSortDirections((currentDirections) => {
+                          const currentDirection =
+                            currentDirections[folder.id] ?? null
+                          const nextDirection =
+                            currentDirection === null
+                              ? 'asc'
+                              : currentDirection === 'asc'
+                                ? 'desc'
+                                : null
+                          const nextDirections = { ...currentDirections }
+                          if (nextDirection) {
+                            nextDirections[folder.id] = nextDirection
+                          } else {
+                            delete nextDirections[folder.id]
+                          }
+                          return nextDirections
+                        })
+                      }
+                    >
+                      <SortIcon direction={folderSortDirection} />
+                    </button>
+                  </li>
+                )
+              }
+
+              if (entry.type === 'folder-no-results') {
+                return (
+                  <li
+                    className="file-import-folder-no-results"
+                    key={`folder-no-results-${entry.folder.id}`}
+                    onDragOver={(event) =>
+                      handleFolderDragOver(event, entry.folder.id)
+                    }
+                    onDrop={(event) =>
+                      handleFolderDrop(event, entry.folder.id)
+                    }
+                  >
+                    Aucune randonnée ne correspond à la recherche
+                  </li>
+                )
+              }
+
+              const { fileName, folderId } = entry
               const key = fileName.toLocaleLowerCase()
               const detailsId = `${listId}-details-${index}`
               const isExpanded = expandedFiles.has(key)
@@ -479,16 +1320,15 @@ export default function FileImportPanel({
 
               return (
                 <li
-                  className={`file-import-file${isDropTarget ? ` is-drop-target-${dropTarget.position}` : ''}${draggedFileRef.current?.toLocaleLowerCase() === key ? ' is-dragging' : ''}`}
-                  key={key}
+                  className={`file-import-file${folderId ? ' is-folder-child' : ''}${isDropTarget ? ` is-drop-target-${dropTarget.position}` : ''}${draggedFileRef.current?.toLocaleLowerCase() === key ? ' is-dragging' : ''}`}
+                  key={`${folderId ?? 'root'}-${key}`}
                   draggable
                   onDragStart={(event) => handleFileDragStart(event, fileName)}
                   onDragOver={(event) => handleFileDragOver(event, fileName)}
-                  onDrop={(event) => handleFileDrop(event, fileName)}
-                  onDragEnd={() => {
-                    draggedFileRef.current = null
-                    setDropTarget(null)
-                  }}
+                  onDrop={(event) =>
+                    handleFileDrop(event, fileName, folderId)
+                  }
+                  onDragEnd={clearFileDrag}
                   onDragLeave={(event) => {
                     if (!event.currentTarget.contains(event.relatedTarget)) {
                       setDropTarget(null)
@@ -563,137 +1403,110 @@ export default function FileImportPanel({
                       </svg>
                     </button>
                   </div>
+                  {isExpanded && track && (
+                    <div className="file-import-detail-actions">
+                      <input
+                        className="file-import-color-picker"
+                        type="color"
+                        value={track.color ?? '#d12f2f'}
+                        aria-label={`Changer la couleur de ${displayName}`}
+                        title={`Changer la couleur de ${displayName}`}
+                        onChange={(event) =>
+                          onChangeFileColor(key, event.target.value)
+                        }
+                      />
+                      <button
+                        type="button"
+                        className="file-import-detail-action"
+                        aria-label={`Renommer ${displayName}`}
+                        title={`Renommer ${displayName}`}
+                        onClick={() => {
+                          setRenameValue(displayName)
+                          setRenameTarget({
+                            type: 'file',
+                            id: key,
+                            name: displayName,
+                          })
+                        }}
+                      >
+                        <svg
+                          aria-hidden="true"
+                          viewBox="0 0 24 24"
+                          width="18"
+                          height="18"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.8"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <path d="m15 5 4 4M4 20l4.3-.9L19 8.4 15.6 5 4.9 15.7 4 20Z" />
+                        </svg>
+                      </button>
+                      <button
+                        type="button"
+                        className="file-import-detail-action file-import-delete"
+                        aria-label={`Supprimer ${displayName}`}
+                        title={`Supprimer ${displayName}`}
+                        onClick={() => requestFileDeletion(key, displayName)}
+                      >
+                        <svg
+                          aria-hidden="true"
+                          viewBox="0 0 24 24"
+                          width="18"
+                          height="18"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.8"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <path d="M4 7h16M10 11v6m4-6v6M5 7l1 14h12l1-14M9 7V4h6v3" />
+                        </svg>
+                      </button>
+                    </div>
+                  )}
                   <div
                     id={detailsId}
                     className="file-import-file-details"
-                    hidden={!isExpanded}
+                    hidden={!isExpanded || !statistics}
                   >
-                    {track && (
-                      <>
-                        <div className="file-import-detail-actions">
-                          <input
-                            className="file-import-color-picker"
-                            type="color"
-                            value={track.color ?? '#d12f2f'}
-                            aria-label={`Changer la couleur de ${displayName}`}
-                            title={`Changer la couleur de ${displayName}`}
-                            onChange={(event) =>
-                              onChangeFileColor(key, event.target.value)
-                            }
-                          />
-                          <button
-                            type="button"
-                            className="file-import-detail-action"
-                            aria-label={`Renommer ${displayName}`}
-                            title={`Renommer ${displayName}`}
-                            onClick={() => {
-                              setRenameValue(displayName)
-                              setEditingFileId(key)
-                            }}
-                          >
-                            <svg
-                              aria-hidden="true"
-                              viewBox="0 0 24 24"
-                              width="18"
-                              height="18"
-                              fill="none"
-                              stroke="currentColor"
-                              strokeWidth="1.8"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                            >
-                              <path d="m15 5 4 4M4 20l4.3-.9L19 8.4 15.6 5 4.9 15.7 4 20Z" />
-                            </svg>
-                          </button>
-                          <button
-                            type="button"
-                            className="file-import-detail-action file-import-delete"
-                            aria-label={`Supprimer ${displayName}`}
-                            title={`Supprimer ${displayName}`}
-                            onClick={() =>
-                              handleDeleteFile(key, displayName)
-                            }
-                          >
-                            <svg
-                              aria-hidden="true"
-                              viewBox="0 0 24 24"
-                              width="18"
-                              height="18"
-                              fill="none"
-                              stroke="currentColor"
-                              strokeWidth="1.8"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                            >
-                              <path d="M4 7h16M10 11v6m4-6v6M5 7l1 14h12l1-14M9 7V4h6v3" />
-                            </svg>
-                          </button>
-                        </div>
-                        {editingFileId === key && (
-                          <form
-                            className="file-import-rename-form"
-                            onSubmit={(event) => commitRename(event, key)}
-                          >
-                            <input
-                              className="file-import-rename-input"
-                              type="text"
-                              value={renameValue}
-                              aria-label={`Nouveau nom pour ${displayName}`}
-                              autoFocus
-                              onChange={(event) =>
-                                setRenameValue(event.target.value)
-                              }
-                              onKeyDown={(event) => {
-                                if (event.key === 'Escape') {
-                                  setEditingFileId(null)
-                                }
-                              }}
-                            />
-                            <button
-                              type="submit"
-                              className="file-import-rename-save"
-                              disabled={!renameValue.trim()}
-                            >
-                              Enregistrer
-                            </button>
-                            <button
-                              type="button"
-                              className="file-import-rename-cancel"
-                              onClick={() => setEditingFileId(null)}
-                            >
-                              Annuler
-                            </button>
-                          </form>
-                        )}
-                        {statistics && (
-                          <div
-                            className="file-import-statistics"
-                            role="group"
-                            aria-label={`Statistiques de ${displayName}`}
-                          >
-                            {[
-                              ['Distance totale', formatDistance(statistics.distance)],
-                              ['Dénivelé positif', formatElevation(statistics.ascent)],
-                              ['Dénivelé négatif', formatElevation(statistics.descent)],
-                              [
-                                'Pente moyenne en montée',
-                                formatGrade(statistics.averageUphillGrade),
-                              ],
-                              [
-                                'Pente moyenne en descente',
-                                formatGrade(statistics.averageDownhillGrade),
-                              ],
-                            ].map(([label, value]) => (
-                              <div className="file-import-statistic" key={label}>
-                                <span className="file-import-statistic-label">
-                                  {label}
-                                </span>
-                                <strong>{value}</strong>
-                              </div>
-                            ))}
+                    {statistics && (
+                      <div
+                        className="file-import-statistics"
+                        role="group"
+                        aria-label={`Statistiques de ${displayName}`}
+                      >
+                        {[
+                          [
+                            'Distance totale',
+                            formatDistance(statistics.distance),
+                          ],
+                          [
+                            'Dénivelé positif',
+                            formatElevation(statistics.ascent),
+                          ],
+                          [
+                            'Dénivelé négatif',
+                            formatElevation(statistics.descent),
+                          ],
+                          [
+                            'Pente moyenne en montée',
+                            formatGrade(statistics.averageUphillGrade),
+                          ],
+                          [
+                            'Pente moyenne en descente',
+                            formatGrade(statistics.averageDownhillGrade),
+                          ],
+                        ].map(([label, value]) => (
+                          <div className="file-import-statistic" key={label}>
+                            <span className="file-import-statistic-label">
+                              {label}
+                            </span>
+                            <strong>{value}</strong>
                           </div>
-                        )}
-                      </>
+                        ))}
+                      </div>
                     )}
                   </div>
                 </li>
@@ -755,6 +1568,176 @@ export default function FileImportPanel({
           </div>
         </div>
       </aside>
+
+      <dialog
+        ref={folderDeleteDialogRef}
+        className="file-import-modal"
+        aria-labelledby="file-import-folder-delete-title"
+        aria-describedby="file-import-folder-delete-description"
+        onCancel={(event) => {
+          event.preventDefault()
+          setFolderDeletion(null)
+        }}
+        onClose={() => setFolderDeletion(null)}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) {
+            setFolderDeletion(null)
+          }
+        }}
+      >
+        {folderDeletion && (
+          <>
+            <div className="file-import-modal-header">
+              <h2 id="file-import-folder-delete-title">
+                Supprimer le dossier ?
+              </h2>
+            </div>
+            {folderDeletion.files.length > 0 ? (
+              <>
+                <p id="file-import-folder-delete-description">
+                  Le dossier « {folderDeletion.folderName} » et les randonnées
+                  ci-dessous seront supprimés définitivement de la liste et de
+                  la carte.
+                </p>
+                <ul className="file-import-folder-delete-list">
+                  {folderDeletion.files.map(({ fileId, displayName }) => (
+                    <li key={fileId}>{displayName}</li>
+                  ))}
+                </ul>
+              </>
+            ) : (
+              <p id="file-import-folder-delete-description">
+                Le dossier « {folderDeletion.folderName} » ne contient aucune
+                randonnée. Sa suppression est définitive.
+              </p>
+            )}
+            <div className="file-import-modal-actions">
+              <button
+                type="button"
+                className="file-import-modal-cancel"
+                autoFocus
+                onClick={() => setFolderDeletion(null)}
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                className="file-import-modal-confirm"
+                onClick={confirmFolderDeletion}
+              >
+                Supprimer le dossier
+              </button>
+            </div>
+          </>
+        )}
+      </dialog>
+      <dialog
+        ref={fileDeleteDialogRef}
+        className="file-import-modal"
+        aria-labelledby={`${listId}-file-delete-title`}
+        aria-describedby={`${listId}-file-delete-description`}
+        onCancel={(event) => {
+          event.preventDefault()
+          setFileDeletion(null)
+        }}
+        onClose={() => setFileDeletion(null)}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) {
+            setFileDeletion(null)
+          }
+        }}
+      >
+        {fileDeletion && (
+          <>
+            <div className="file-import-modal-header">
+              <h2 id={`${listId}-file-delete-title`}>
+                Supprimer la randonnée ?
+              </h2>
+            </div>
+            <p id={`${listId}-file-delete-description`}>
+              La randonnée « {fileDeletion.displayName} » sera supprimée
+              définitivement de la liste et de la carte.
+            </p>
+            <div className="file-import-modal-actions">
+              <button
+                type="button"
+                className="file-import-modal-cancel"
+                autoFocus
+                onClick={() => setFileDeletion(null)}
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                className="file-import-modal-confirm"
+                onClick={confirmFileDeletion}
+              >
+                Supprimer la randonnée
+              </button>
+            </div>
+          </>
+        )}
+      </dialog>
+      <dialog
+        ref={renameDialogRef}
+        className="file-import-modal"
+        aria-labelledby={`${listId}-rename-title`}
+        onCancel={(event) => {
+          event.preventDefault()
+          setRenameTarget(null)
+        }}
+        onClose={() => setRenameTarget(null)}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) {
+            setRenameTarget(null)
+          }
+        }}
+      >
+        {renameTarget && (
+          <>
+            <div className="file-import-modal-header">
+              <h2 id={`${listId}-rename-title`}>
+                {renameTarget.type === 'file'
+                  ? 'Renommer la randonnée'
+                  : 'Renommer le dossier'}
+              </h2>
+            </div>
+            <form
+              className="file-import-modal-form"
+              onSubmit={commitRename}
+            >
+              <input
+                className="file-import-rename-input"
+                type="text"
+                value={renameValue}
+                aria-label={
+                  renameTarget.type === 'file'
+                    ? 'Nouveau nom de la randonnée'
+                    : 'Nouveau nom du dossier'
+                }
+                autoFocus
+                onChange={(event) => setRenameValue(event.target.value)}
+              />
+              <div className="file-import-modal-actions">
+                <button
+                  type="button"
+                  className="file-import-modal-cancel"
+                  onClick={() => setRenameTarget(null)}
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  className="file-import-modal-submit"
+                  disabled={!renameValue.trim()}
+                >
+                  Enregistrer
+                </button>
+              </div>
+            </form>
+          </>
+        )}
+      </dialog>
     </>
   )
 }
