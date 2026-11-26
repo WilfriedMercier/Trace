@@ -10,6 +10,7 @@ import Map from './Map.jsx'
 import AccountMenu from './AccountMenu.jsx'
 import FileImportPanel from './FileImportPanel.jsx'
 import ElevationProfilePanel from './ElevationProfilePanel.jsx'
+import { createTrackGeoJson, serializeTrackFile } from './trackFiles.js'
 import { baseLayers, overlayLayers } from './layers.js'
 
 const GEOCODING_URL = 'https://data.geopf.fr/geocodage/search'
@@ -25,6 +26,30 @@ const TRACK_COLORS = [
   '#9c755f',
   '#bab0ab',
 ]
+
+function getSafeFileStem(value) {
+  return (
+    value
+      .trim()
+      .replace(/\.(geojson|json|gpx)$/i, '')
+      .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-')
+      .replace(/[. ]+$/g, '') || 'Nouveau parcours'
+  )
+}
+
+function getUniqueTrackFileName(title, tracks) {
+  const baseName = getSafeFileStem(title)
+  const existingIds = new Set(tracks.map((track) => track.fileId))
+  let fileName = `${baseName}.geojson`
+  let suffix = 2
+
+  while (existingIds.has(fileName.toLocaleLowerCase())) {
+    fileName = `${baseName} (${suffix}).geojson`
+    suffix += 1
+  }
+
+  return fileName
+}
 
 function getTrackColor(index) {
   if (index < TRACK_COLORS.length) return TRACK_COLORS[index]
@@ -641,8 +666,14 @@ export default function App() {
   const drawingPointsRef = useRef(drawingPoints)
   const drawingRouteRef = useRef(drawingRoute)
   const discardDrawingDialogRef = useRef(null)
+  const drawingModalRef = useRef(null)
   const [isDiscardDrawingDialogOpen, setIsDiscardDrawingDialogOpen] =
     useState(false)
+  const [drawingModal, setDrawingModal] = useState(null)
+  const [drawingModalError, setDrawingModalError] = useState('')
+  const [drawingTitle, setDrawingTitle] = useState('')
+  const [exportFileName, setExportFileName] = useState('')
+  const [exportFormat, setExportFormat] = useState('geojson')
   const [undoDrawingSnapshots, setUndoDrawingSnapshots] = useState([])
   const [redoDrawingSnapshots, setRedoDrawingSnapshots] = useState([])
   const [drawingError, setDrawingError] = useState('')
@@ -660,6 +691,13 @@ export default function App() {
     if (isDiscardDrawingDialogOpen && !dialog.open) dialog.showModal()
     if (!isDiscardDrawingDialogOpen && dialog.open) dialog.close()
   }, [isDiscardDrawingDialogOpen])
+
+  useEffect(() => {
+    const dialog = drawingModalRef.current
+    if (!dialog) return
+    if (drawingModal && !dialog.open) dialog.showModal()
+    if (!drawingModal && dialog.open) dialog.close()
+  }, [drawingModal])
 
   const activeProfileTrack = tracks.find(
     (track) => track.fileId === activeProfileFileId,
@@ -790,6 +828,102 @@ export default function App() {
 
     setActiveProfileFileId(null)
     setHoveredPoint(null)
+  }
+
+  const openSaveDrawingModal = () => {
+    setDrawingTitle('')
+    setDrawingModalError('')
+    setDrawingModal('save')
+  }
+
+  const openExportDrawingModal = () => {
+    setExportFileName(drawingTitle.trim() || 'Nouveau parcours')
+    setExportFormat('geojson')
+    setDrawingModalError('')
+    setDrawingModal('export')
+  }
+
+  const saveDrawing = (event) => {
+    event.preventDefault()
+    const title = drawingTitle.trim()
+    const positions = drawingRoute.length > 0 ? drawingRoute : drawingPoints
+    if (!title) {
+      setDrawingModalError('Saisissez un titre pour la randonnée.')
+      return
+    }
+    if (positions.length === 0) {
+      setDrawingModalError('Ajoutez au moins un point avant d’enregistrer.')
+      return
+    }
+
+    const fileName = getUniqueTrackFileName(title, tracks)
+    const fileId = fileName.toLocaleLowerCase()
+    const savedTrack = {
+      fileId,
+      fileName,
+      displayName: title,
+      geojson: createTrackGeoJson(positions),
+    }
+    setTracks((currentTracks) => [
+      ...currentTracks,
+      { ...savedTrack, color: getTrackColor(currentTracks.length) },
+    ])
+    setActiveProfileFileId(fileId)
+    setHoveredPoint(null)
+    setIsDrawingPath(false)
+    setDrawingPoints([])
+    drawingPointsRef.current = []
+    updateDrawingRoute([])
+    setIsRouteLoading(false)
+    setDrawingRouteCommand((command) => ({
+      id: command.id + 1,
+      shouldRoute: false,
+    }))
+    setUndoDrawingSnapshots([])
+    setRedoDrawingSnapshots([])
+    setDrawingError('')
+    setDrawingModal(null)
+    setDrawingModalError('')
+  }
+
+  const exportDrawing = (event) => {
+    event.preventDefault()
+    const fileStem = getSafeFileStem(exportFileName)
+    const positions = drawingRoute.length > 0 ? drawingRoute : drawingPoints
+    if (positions.length === 0) {
+      setDrawingModalError('Ajoutez au moins un point avant d’exporter.')
+      return
+    }
+
+    let downloadUrl
+    let downloadLink
+    try {
+      const contents = serializeTrackFile(fileStem, positions, exportFormat)
+      const mimeType =
+        exportFormat === 'geojson'
+          ? 'application/geo+json'
+          : 'application/gpx+xml'
+      const extension = exportFormat === 'geojson' ? 'geojson' : 'gpx'
+      const blob = new Blob([contents], { type: mimeType })
+      downloadUrl = URL.createObjectURL(blob)
+      downloadLink = document.createElement('a')
+      downloadLink.href = downloadUrl
+      downloadLink.download = `${fileStem}.${extension}`
+      document.body.append(downloadLink)
+      downloadLink.click()
+      downloadLink.remove()
+      window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000)
+      setDrawingModal(null)
+      setDrawingModalError('')
+    } catch (error) {
+      downloadLink?.remove()
+      if (downloadUrl) URL.revokeObjectURL(downloadUrl)
+      setDrawingModalError(
+        error instanceof Error
+          ? `Impossible de créer le fichier : ${error.message}`
+          : 'Impossible de créer le fichier exporté.',
+      )
+    }
   }
 
   const commitDrawingPoints = (nextPoints, shouldRoute = true) => {
@@ -988,11 +1122,14 @@ export default function App() {
             height={profilePanelHeight}
             onHeightChange={setProfilePanelHeight}
             isDrawingPath={isDrawingPath}
+            canSaveDrawing={drawingPoints.length > 0}
             canUndoDrawingChange={undoDrawingSnapshots.length > 0}
             canRedoDrawingChange={redoDrawingSnapshots.length > 0}
             drawingError={drawingError}
             onUndoDrawingChange={undoDrawingChange}
             onRedoDrawingChange={redoDrawingChange}
+            onSaveDrawing={openSaveDrawingModal}
+            onExportDrawing={openExportDrawingModal}
             onCenter={
               isDrawingPath
                 ? undefined
@@ -1002,6 +1139,126 @@ export default function App() {
             onHoverPoint={setHoveredPoint}
           />
         )}
+        <dialog
+          ref={drawingModalRef}
+          className="file-import-modal"
+          aria-labelledby="drawing-modal-title"
+          onCancel={(event) => {
+            event.preventDefault()
+            setDrawingModal(null)
+          }}
+          onClose={() => setDrawingModal(null)}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              setDrawingModal(null)
+            }
+          }}
+        >
+          {drawingModal === 'save' && (
+            <>
+              <div className="file-import-modal-header">
+                <h2 id="drawing-modal-title">Enregistrer la randonnée</h2>
+              </div>
+              <form className="file-import-modal-form" onSubmit={saveDrawing}>
+                <label
+                  className="file-import-modal-label"
+                  htmlFor="drawing-save-title"
+                >
+                  Titre
+                </label>
+                <input
+                  id="drawing-save-title"
+                  type="text"
+                  autoFocus
+                  maxLength={120}
+                  required
+                  value={drawingTitle}
+                  onChange={(event) => setDrawingTitle(event.target.value)}
+                />
+                {drawingModalError && (
+                  <p className="file-import-message is-error" role="alert">
+                    {drawingModalError}
+                  </p>
+                )}
+                <div className="file-import-modal-actions">
+                  <button
+                    type="button"
+                    className="file-import-modal-cancel"
+                    onClick={() => setDrawingModal(null)}
+                  >
+                    Annuler
+                  </button>
+                  <button
+                    type="submit"
+                    className="file-import-modal-submit"
+                    disabled={!drawingTitle.trim()}
+                  >
+                    Enregistrer
+                  </button>
+                </div>
+              </form>
+            </>
+          )}
+          {drawingModal === 'export' && (
+            <>
+              <div className="file-import-modal-header">
+                <h2 id="drawing-modal-title">Exporter la randonnée</h2>
+              </div>
+              <form className="file-import-modal-form" onSubmit={exportDrawing}>
+                <label
+                  className="file-import-modal-label"
+                  htmlFor="drawing-export-file-name"
+                >
+                  Nom du fichier
+                </label>
+                <input
+                  id="drawing-export-file-name"
+                  type="text"
+                  autoFocus
+                  maxLength={120}
+                  required
+                  value={exportFileName}
+                  onChange={(event) => setExportFileName(event.target.value)}
+                />
+                <label
+                  className="file-import-modal-label"
+                  htmlFor="drawing-export-format"
+                >
+                  Format
+                </label>
+                <select
+                  id="drawing-export-format"
+                  value={exportFormat}
+                  onChange={(event) => setExportFormat(event.target.value)}
+                >
+                  <option value="geojson">GeoJSON (.geojson)</option>
+                  <option value="gpx">GPX (.gpx)</option>
+                </select>
+                {drawingModalError && (
+                  <p className="file-import-message is-error" role="alert">
+                    {drawingModalError}
+                  </p>
+                )}
+                <div className="file-import-modal-actions">
+                  <button
+                    type="button"
+                    className="file-import-modal-cancel"
+                    onClick={() => setDrawingModal(null)}
+                  >
+                    Annuler
+                  </button>
+                  <button
+                    type="submit"
+                    className="file-import-modal-submit"
+                    disabled={!exportFileName.trim()}
+                  >
+                    Télécharger
+                  </button>
+                </div>
+              </form>
+            </>
+          )}
+        </dialog>
         <dialog
           ref={discardDrawingDialogRef}
           className="file-import-modal"

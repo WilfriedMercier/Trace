@@ -233,6 +233,29 @@ export default function FileImportPanel({
   }, [resetSignal])
 
   useEffect(() => {
+    const newTracks = tracks.filter(
+      (track) => !fileNamesRef.current.has(track.fileId),
+    )
+    if (newTracks.length === 0) return
+
+    newTracks.forEach((track) => fileNamesRef.current.add(track.fileId))
+    setFiles((currentFiles) => {
+      const currentFileIds = new Set(
+        currentFiles.map((fileName) => fileName.toLocaleLowerCase()),
+      )
+      return [
+        ...currentFiles,
+        ...newTracks
+          .filter(
+            (track) =>
+              !currentFileIds.has(track.fileName.toLocaleLowerCase()),
+          )
+          .map((track) => track.fileName),
+      ]
+    })
+  }, [tracks])
+
+  useEffect(() => {
     if (!isOpen) return undefined
 
     const closeOnEscape = (event) => {

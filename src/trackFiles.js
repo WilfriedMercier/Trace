@@ -22,6 +22,77 @@ function validatePosition(position) {
   return position.slice(0, 3)
 }
 
+function normalizeTrackPositions(positions) {
+  if (!Array.isArray(positions) || positions.length === 0) {
+    throw new Error('La randonnée doit contenir au moins un point.')
+  }
+
+  const coordinates = positions.map(validatePosition)
+  return coordinates.length === 1
+    ? [coordinates[0], coordinates[0]]
+    : coordinates
+}
+
+export function createTrackGeoJson(positions) {
+  return {
+    type: 'FeatureCollection',
+    features: [
+      {
+        type: 'Feature',
+        properties: {},
+        geometry: {
+          type: 'LineString',
+          coordinates: normalizeTrackPositions(positions),
+        },
+      },
+    ],
+  }
+}
+
+function escapeXml(value) {
+  return value.replace(/[&<>"']/g, (character) => {
+    const entities = {
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&apos;',
+    }
+    return entities[character]
+  })
+}
+
+export function serializeTrackFile(name, positions, format) {
+  const coordinates = normalizeTrackPositions(positions)
+
+  if (format === 'geojson') {
+    return `${JSON.stringify(createTrackGeoJson(coordinates), null, 2)}\n`
+  }
+
+  if (format === 'gpx') {
+    const points = coordinates
+      .map(
+        ([longitude, latitude, elevation]) =>
+          `      <trkpt lat="${latitude}" lon="${longitude}">\n        <ele>${elevation}</ele>\n      </trkpt>`,
+      )
+      .join('\n')
+    return [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      '<gpx version="1.1" creator="Trace" xmlns="http://www.topografix.com/GPX/1/1">',
+      '  <trk>',
+      `    <name>${escapeXml(name)}</name>`,
+      '    <trkseg>',
+      points,
+      '    </trkseg>',
+      '  </trk>',
+      '</gpx>',
+      '',
+    ].join('\n')
+  }
+
+  throw new Error('Choisissez le format GeoJSON ou GPX.')
+}
+
 function createLineFeature(coordinates) {
   if (!Array.isArray(coordinates) || coordinates.length < 2) {
     throw new Error('Chaque ligne doit contenir au moins deux points.')

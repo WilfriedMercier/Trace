@@ -65,9 +65,12 @@ export default function ElevationProfilePanel({
   isDrawingPath = false,
   canUndoDrawingChange = false,
   canRedoDrawingChange = false,
+  canSaveDrawing = false,
   drawingError = '',
   onUndoDrawingChange,
   onRedoDrawingChange,
+  onSaveDrawing,
+  onExportDrawing,
   onClose,
   onCenter,
   onHoverPoint,
@@ -320,28 +323,54 @@ export default function ElevationProfilePanel({
             </>
           )}
           {isDrawingPath && (
-            <button
-              type="button"
-              className="elevation-profile-header-action"
-              aria-label="Enregistrer le parcours (bientôt disponible)"
-              title="Enregistrer le parcours (bientôt disponible)"
-              disabled
-            >
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 24 24"
-                width="18"
-                height="18"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
+            <>
+              <button
+                type="button"
+                className="elevation-profile-header-action"
+                aria-label="Enregistrer la randonnée"
+                title="Enregistrer la randonnée"
+                disabled={!canSaveDrawing}
+                onClick={onSaveDrawing}
               >
-                <path d="M5 4h12l3 3v13H4V4h1Z" />
-                <path d="M8 4v6h8V4M8 20v-6h8v6" />
-              </svg>
-            </button>
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  width="18"
+                  height="18"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M5 4h12l3 3v13H4V4h1Z" />
+                  <path d="M8 4v6h8V4M8 20v-6h8v6" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                className="elevation-profile-header-action"
+                aria-label="Exporter la randonnée"
+                title="Exporter la randonnée"
+                disabled={!canSaveDrawing}
+                onClick={onExportDrawing}
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  width="18"
+                  height="18"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M12 3v12m0 0 4-4m-4 4-4-4" />
+                  <path d="M5 15v5h14v-5" />
+                </svg>
+              </button>
+            </>
           )}
           <button
             type="button"

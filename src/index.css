@@ -1489,6 +1489,31 @@ body {
   gap: 8px;
 }
 
+.file-import-modal-label {
+  color: #344054;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.file-import-modal-form input,
+.file-import-modal-form select {
+  width: 100%;
+  min-height: 38px;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid #d0d5dd;
+  border-radius: 6px;
+  background: white;
+  color: #101828;
+  font: inherit;
+}
+
+.file-import-modal-form input:focus,
+.file-import-modal-form select:focus {
+  border-color: #0b57d0;
+  outline: 2px solid rgba(11, 87, 208, 0.16);
+}
+
 .file-import-modal-form .file-import-modal-actions {
   margin-top: 0;
 }
@@ -2420,8 +2445,19 @@ body {
 .app[data-theme='dark'] .account-login-form input,
 .app[data-theme='dark'] .file-import-search input,
 .app[data-theme='dark'] .file-import-folder-search input,
-.app[data-theme='dark'] .file-import-rename-input {
+.app[data-theme='dark'] .file-import-rename-input,
+.app[data-theme='dark'] .file-import-modal-form input,
+.app[data-theme='dark'] .file-import-modal-form select {
   background-color: var(--dark-surface-inset);
+  color: var(--dark-text);
+}
+
+.app[data-theme='dark'] .file-import-modal-form input,
+.app[data-theme='dark'] .file-import-modal-form select {
+  border-color: var(--dark-border);
+}
+
+.app[data-theme='dark'] .file-import-modal-label {
   color: var(--dark-text);
 }
 
