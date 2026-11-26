@@ -6,7 +6,12 @@ import {
   setWorkerUrl,
 } from 'maplibre-gl'
 import MapLibreWorker from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
-import { baseLayers, terrainSource, TERRAIN_SOURCE_ID } from './layers.js'
+import {
+  baseLayers,
+  overlayLayers,
+  terrainSource,
+  TERRAIN_SOURCE_ID,
+} from './layers.js'
 
 const FRANCE_CENTER = [2.453485, 46.603354]
 const FRANCE_ZOOM = 6
@@ -215,20 +220,31 @@ function getTrackFeatureCollection(tracks) {
 }
 
 function buildStyle() {
-  const entries = Object.entries(baseLayers)
+  const baseEntries = Object.entries(baseLayers)
+  const overlayEntries = Object.entries(overlayLayers)
+  const entries = [...baseEntries, ...overlayEntries]
   const sources = Object.fromEntries(entries.map(([key, layer]) => [key, layer.source]))
   sources[TERRAIN_SOURCE_ID] = terrainSource
   
   return {
     version: 8,
     sources: sources,
-    layers: entries.map(([key], index) => ({
-      id: key,
-      type: 'raster',
-      source: key,
-      paint: {},
-      layout: { visibility: index === 0 ? 'visible' : 'none' },
-    })),
+    layers: [
+      ...baseEntries.map(([key], index) => ({
+        id: key,
+        type: 'raster',
+        source: key,
+        paint: {},
+        layout: { visibility: index === 0 ? 'visible' : 'none' },
+      })),
+      ...overlayEntries.map(([key]) => ({
+        id: key,
+        type: 'raster',
+        source: key,
+        paint: {},
+        layout: { visibility: 'none' },
+      })),
+    ],
   }
 }
 
@@ -240,6 +256,7 @@ function getExaggerationFromZoom(zoom) {
 
 export default function Map({
   selected,
+  activeOverlays,
   is3dEnabled,
   elevationFactor,
   searchTarget,
@@ -258,6 +275,7 @@ export default function Map({
   const containerRef = useRef(null)
   const mapRef = useRef(null)
   const selectedRef = useRef(selected)
+  const activeOverlaysRef = useRef(activeOverlays)
   const is3dEnabledRef = useRef(is3dEnabled)
   const elevationFactorRef = useRef(elevationFactor)
   const styleLoadedRef = useRef(false)
@@ -279,6 +297,7 @@ export default function Map({
   const [isMapReady, setIsMapReady] = useState(false)
   
   selectedRef.current = selected
+  activeOverlaysRef.current = activeOverlays
   is3dEnabledRef.current = is3dEnabled
   elevationFactorRef.current = elevationFactor
   tracksRef.current = tracks
@@ -607,6 +626,13 @@ export default function Map({
           key === selected ? 'visible' : 'none',
         )
       })
+      Object.keys(overlayLayers).forEach((key) => {
+        map.setLayoutProperty(
+          key,
+          'visibility',
+          activeOverlaysRef.current.includes(key) ? 'visible' : 'none',
+        )
+      })
       map.addSource(TRACK_SOURCE_ID, {
         type: 'geojson',
         data: getTrackFeatureCollection(tracksRef.current),
@@ -777,6 +803,19 @@ export default function Map({
       )
     })
   }, [selected])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !styleLoadedRef.current) return
+
+    Object.keys(overlayLayers).forEach((key) => {
+      map.setLayoutProperty(
+        key,
+        'visibility',
+        activeOverlays.includes(key) ? 'visible' : 'none',
+      )
+    })
+  }, [activeOverlays])
 
   useEffect(() => {
     const map = mapRef.current

@@ -117,6 +117,57 @@ export const baseLayers = {
   },
 }
 
+export const overlayLayers = {
+  roads: {
+    name: 'Routes',
+    preview: getPreviewUrl(
+      'TRANSPORTNETWORKS.ROADS',
+      'image/png',
+      'normal',
+      'PM_6_18',
+    ),
+    source: {
+      type: 'raster',
+      tiles: [
+        getTileUrl(
+          'TRANSPORTNETWORKS.ROADS',
+          'image/png',
+          'normal',
+          'PM_6_18',
+        ),
+      ],
+      tileSize: 256,
+      minzoom: 6,
+      maxzoom: 18,
+      attribution: IGN_ATTRIBUTION,
+    },
+  },
+  waterBcae: {
+    name: 'Hydrologie',
+    preview: getPreviewUrl(
+      'HYDROGRAPHY.BCAE.LATEST',
+      'image/png',
+      'normal',
+      'PM_6_17',
+    ),
+    source: {
+      type: 'raster',
+      tiles: [
+        getTileUrl(
+          'HYDROGRAPHY.BCAE.LATEST',
+          'image/png',
+          'normal',
+          'PM_6_17',
+        ),
+      ],
+      tileSize: 256,
+      minzoom: 6,
+      maxzoom: 17,
+      attribution: IGN_ATTRIBUTION,
+    },
+  },
+}
+
 export const terrainSource = {
   type: 'raster-dem',
   tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],

@@ -13,10 +13,16 @@ Layers available:
 - **MNT BD ALTI (relief)** — `ELEVATION.SLOPES` (terrain relief from BD ALTI®)
 - **Satellite** — `ORTHOIMAGERY.ORTHOPHOTOS` (aerial imagery)
 
+The layer picker has separate tabs for base maps and overlays. Overlays can be
+enabled independently and displayed over any base map:
+
+- **Routes** — `TRANSPORTNETWORKS.ROADS`
+- **Hydrologie** — `HYDROGRAPHY.BCAE.LATEST` (latest BCAE edition)
+
 Attribution is displayed automatically ("cartes.gouv.fr © IGN").
-The layer button opens a scrollable picker with a live tile preview for each
-map. SCAN 25 is not currently published in the public Géoplateforme WMTS
-catalog; use Plan IGN HD as the detailed IGN alternative.
+The base-map tab shows a live tile preview for each map. SCAN 25 is not
+currently published in the public Géoplateforme WMTS catalog; use Plan IGN HD
+as the detailed IGN alternative.
 
 The map opens in 2D. Use the 2D/3D switch to enable terrain from AWS Terrain
 Tiles (Terrarium-encoded raster DEM); the map tilts when 3D is enabled. In 3D

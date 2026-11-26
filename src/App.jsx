@@ -10,7 +10,7 @@ import Map from './Map.jsx'
 import AccountMenu from './AccountMenu.jsx'
 import FileImportPanel from './FileImportPanel.jsx'
 import ElevationProfilePanel from './ElevationProfilePanel.jsx'
-import { baseLayers } from './layers.js'
+import { baseLayers, overlayLayers } from './layers.js'
 
 const GEOCODING_URL = 'https://data.geopf.fr/geocodage/search'
 const TRACK_COLORS = [
@@ -79,11 +79,17 @@ function createDrawingTrack(points) {
   }
 }
 
-function LayerSwitcher({ current, onSelect }) {
+function LayerSwitcher({
+  current,
+  onSelect,
+  activeOverlays,
+  onToggleOverlay,
+}) {
   const triggerRef = useRef(null)
   const lastPointerTypeRef = useRef('mouse')
   const [isHovered, setIsHovered] = useState(false)
   const [isPinnedOpen, setIsPinnedOpen] = useState(false)
+  const [activeTab, setActiveTab] = useState('base')
   const isOpen = isHovered || isPinnedOpen
 
   const closeMenu = () => {
@@ -119,7 +125,7 @@ function LayerSwitcher({ current, onSelect }) {
         ref={triggerRef}
         type="button"
         className="layer-switcher-trigger"
-        aria-label={`Changer le fond de carte (actuel : ${baseLayers[current].name})`}
+        aria-label={`Couches de carte (fond actuel : ${baseLayers[current].name})`}
         aria-expanded={isOpen}
         aria-controls="layer-switcher-menu"
         onPointerDown={(event) => {
@@ -152,26 +158,91 @@ function LayerSwitcher({ current, onSelect }) {
       <div
         id="layer-switcher-menu"
         className="layer-switcher-menu"
-        role="group"
-        aria-label="Fonds de carte disponibles"
         aria-hidden={!isOpen}
       >
-        {Object.entries(baseLayers).map(([key, layer]) => (
-          <button
-            key={key}
-            type="button"
-            className={`layer-switcher-option${key === current ? ' active' : ''}`}
-            aria-pressed={key === current}
-            onClick={() => {
-              onSelect(key)
-              closeMenu()
-              triggerRef.current?.focus()
-            }}
-          >
-            <img className="layer-switcher-preview" src={layer.preview} alt="" />
-            <span>{layer.name}</span>
-          </button>
-        ))}
+        <div className="layer-switcher-tabs" role="tablist" aria-label="Types de couche">
+          {[
+            { id: 'base', label: 'Fonds de carte' },
+            { id: 'overlays', label: 'Surcouches' },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              id={`layer-switcher-tab-${tab.id}`}
+              type="button"
+              role="tab"
+              className={`layer-switcher-tab${activeTab === tab.id ? ' active' : ''}`}
+              aria-selected={activeTab === tab.id}
+              aria-controls="layer-switcher-panel"
+              tabIndex={activeTab === tab.id ? 0 : -1}
+              data-layer-tab={tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              onKeyDown={(event) => {
+                if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+                event.preventDefault()
+                const nextTab = activeTab === 'base' ? 'overlays' : 'base'
+                setActiveTab(nextTab)
+                event.currentTarget.parentElement
+                  ?.querySelector(`[data-layer-tab="${nextTab}"]`)
+                  ?.focus()
+              }}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+        <div
+          id="layer-switcher-panel"
+          className="layer-switcher-panel"
+          role="tabpanel"
+          aria-labelledby={`layer-switcher-tab-${activeTab}`}
+        >
+          {activeTab === 'base'
+            ? Object.entries(baseLayers).map(([key, layer]) => (
+                <button
+                  key={key}
+                  type="button"
+                  className={`layer-switcher-option${key === current ? ' active' : ''}`}
+                  aria-pressed={key === current}
+                  onClick={() => {
+                    onSelect(key)
+                    closeMenu()
+                    triggerRef.current?.focus()
+                  }}
+                >
+                  <img className="layer-switcher-preview" src={layer.preview} alt="" />
+                  <span>{layer.name}</span>
+                </button>
+              ))
+            : Object.entries(overlayLayers).map(([key, layer]) => {
+                const isActive = activeOverlays.includes(key)
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    className={`layer-switcher-option is-overlay${isActive ? ' active' : ''}`}
+                    aria-pressed={isActive}
+                    onClick={() => onToggleOverlay(key)}
+                  >
+                    <img
+                      className="layer-switcher-preview"
+                      src={layer.preview}
+                      alt=""
+                    />
+                    <span>{layer.name}</span>
+                    <span
+                      className="layer-switcher-overlay-indicator"
+                      aria-hidden="true"
+                    >
+                      {isActive ? (
+                        <svg viewBox="0 0 20 20" fill="none">
+                          <path d="m4 10 4 4 8-8" />
+                        </svg>
+                      ) : null}
+                    </span>
+                  </button>
+                )
+              })}
+        </div>
       </div>
     </div>
   )
@@ -574,6 +645,7 @@ function PlaceSearch({
 
 export default function App() {
   const [selected, setSelected] = useState('plan')
+  const [activeOverlays, setActiveOverlays] = useState([])
   const [theme, setTheme] = useState('light')
   const [is3dEnabled, setIs3dEnabled] = useState(false)
   const [elevationFactor, setElevationFactor] = useState(1)
@@ -757,6 +829,7 @@ export default function App() {
       <div className="map-wrapper">
         <Map
           selected={selected}
+          activeOverlays={activeOverlays}
           is3dEnabled={is3dEnabled}
           elevationFactor={elevationFactor}
           searchTarget={searchTarget}
@@ -781,7 +854,18 @@ export default function App() {
             )
           }
         />
-        <LayerSwitcher current={selected} onSelect={setSelected} />
+        <LayerSwitcher
+          current={selected}
+          onSelect={setSelected}
+          activeOverlays={activeOverlays}
+          onToggleOverlay={(key) => {
+            setActiveOverlays((current) =>
+              current.includes(key)
+                ? current.filter((activeKey) => activeKey !== key)
+                : [...current, key],
+            )
+          }}
+        />
         <FileImportPanel
           resetSignal={hikeResetSignal}
           tracks={tracks}
