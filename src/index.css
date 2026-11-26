@@ -2126,6 +2126,7 @@ body {
 .app[data-theme='dark'] .file-import-folder-search,
 .app[data-theme='dark'] .file-import-folder-search input,
 .app[data-theme='dark'] .file-import-folder-sort,
+.app[data-theme='dark'] .file-import-folder-control-action,
 .app[data-theme='dark'] .file-import-center,
 .app[data-theme='dark'] .file-import-details-toggle,
 .app[data-theme='dark'] .file-import-color-picker,
@@ -2190,6 +2191,7 @@ body {
 .app[data-theme='dark'] .file-import-detail-action:hover,
 .app[data-theme='dark'] .file-import-folder-toggle:hover,
 .app[data-theme='dark'] .file-import-folder-action:hover,
+.app[data-theme='dark'] .file-import-folder-control-action:hover,
 .app[data-theme='dark'] .file-import-folder-sort:hover,
 .app[data-theme='dark'] .file-import-modal-cancel:hover,
 .app[data-theme='dark'] .elevation-profile-close:hover {
