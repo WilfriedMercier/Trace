@@ -526,7 +526,6 @@ export default function App() {
   const [hikeResetSignal, setHikeResetSignal] = useState(0)
   const [centerTarget, setCenterTarget] = useState(null)
   const [activeProfileFileId, setActiveProfileFileId] = useState(null)
-  const [profilePanelWidth, setProfilePanelWidth] = useState(null)
   const [profilePanelHeight, setProfilePanelHeight] = useState(null)
   const [hoveredPoint, setHoveredPoint] = useState(null)
   const activeProfileTrack = tracks.find(
@@ -640,8 +639,6 @@ export default function App() {
         {activeProfileTrack && (
           <ElevationProfilePanel
             track={activeProfileTrack}
-            width={profilePanelWidth}
-            onWidthChange={setProfilePanelWidth}
             height={profilePanelHeight}
             onHeightChange={setProfilePanelHeight}
             onCenter={() => centerOnTrack(activeProfileTrack.fileId)}

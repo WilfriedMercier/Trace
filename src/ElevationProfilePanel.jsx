@@ -55,8 +55,6 @@ function ProfileMetric({ label, value }) {
 
 export default function ElevationProfilePanel({
   track,
-  width,
-  onWidthChange,
   height,
   onHeightChange,
   onClose,
@@ -224,19 +222,12 @@ export default function ElevationProfilePanel({
       className={`elevation-profile-panel${showCompactTooltip ? ' has-compact-tooltip' : ''}`}
       style={{
         '--track-color': track.color ?? '#d12f2f',
-        ...(width === null ? {} : { '--elevation-profile-width': `${width}px` }),
         ...(height === null
           ? {}
           : { '--elevation-profile-height': `${height}px` }),
       }}
       aria-labelledby="elevation-profile-title"
     >
-      <PanelResizeHandle
-        axis="horizontal"
-        label="Redimensionner le profil d’altitude"
-        minSize={320}
-        onResize={onWidthChange}
-      />
       <PanelResizeHandle
         axis="vertical"
         label="Redimensionner la hauteur du profil d’altitude"
