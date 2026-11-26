@@ -863,6 +863,46 @@ body {
   box-shadow: none;
 }
 
+.drawing-path-trigger {
+  position: absolute;
+  top: calc(50% + 32px);
+  right: 0;
+  z-index: 1102;
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid #d5dbe5;
+  border-right: 0;
+  border-radius: 12px 0 0 12px;
+  background: white;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.3);
+  color: #344054;
+  cursor: pointer;
+  transition:
+    background-color 160ms ease,
+    color 160ms ease;
+}
+
+.drawing-path-trigger:hover {
+  background: #f2f4f7;
+}
+
+.drawing-path-trigger.is-active {
+  background: #e8f5ed;
+  color: #187344;
+}
+
+.drawing-path-trigger:focus-visible {
+  outline: 2px solid #0b57d0;
+  outline-offset: -3px;
+}
+
+.app.is-drawing-path .map canvas {
+  cursor: crosshair;
+}
+
 .file-import-panel {
   --horizontal-resize-min-left: 16px;
   position: absolute;
@@ -1688,12 +1728,80 @@ body {
   min-height: min(220px, calc(100% - 32px));
 }
 
+.elevation-profile-panel.is-drawing {
+  height: var(--elevation-profile-height, 280px);
+  min-height: min(250px, calc(100% - 32px));
+}
+
 .elevation-profile-header {
   display: flex;
   min-height: 28px;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+}
+
+.elevation-profile-header-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+}
+
+.elevation-profile-header-action {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #475467;
+  cursor: pointer;
+}
+
+.elevation-profile-header-action:hover:not(:disabled) {
+  background: #f2f4f7;
+}
+
+.elevation-profile-header-action:focus-visible {
+  outline: 2px solid #0b57d0;
+}
+
+.elevation-profile-header-action:disabled {
+  color: #98a2b3;
+  cursor: default;
+}
+
+.elevation-profile-drawing-stats {
+  display: grid;
+  flex: 0 0 auto;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: #f2f4f7;
+}
+
+.elevation-profile-drawing-stats .elevation-profile-metric {
+  gap: 1px;
+}
+
+.elevation-profile-drawing-stats .elevation-profile-metric span {
+  color: #667085;
+  font-size: 0.62rem;
+}
+
+.elevation-profile-drawing-stats .elevation-profile-metric strong {
+  font-size: 0.75rem;
+}
+
+.elevation-profile-drawing-error {
+  flex: 0 0 auto;
+  margin: 0;
+  color: #b42318;
+  font-size: 0.75rem;
 }
 
 .elevation-profile-touch-tooltip {
@@ -1835,6 +1943,13 @@ body {
   vector-effect: non-scaling-stroke;
 }
 
+.elevation-profile-waypoint {
+  fill: var(--track-color);
+  stroke: white;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
 .elevation-profile-tooltip {
   position: absolute;
   display: grid;
@@ -1929,6 +2044,24 @@ body {
   .elevation-profile-panel.has-compact-tooltip {
     height: var(--elevation-profile-height, 234px);
     min-height: min(220px, calc(100% - 16px));
+  }
+
+  .elevation-profile-panel.is-drawing {
+    height: var(--elevation-profile-height, 250px);
+    min-height: min(220px, calc(100% - 16px));
+  }
+
+  .elevation-profile-drawing-stats {
+    gap: 4px;
+    padding: 4px 5px;
+  }
+
+  .elevation-profile-drawing-stats .elevation-profile-metric span {
+    font-size: 0.55rem;
+  }
+
+  .elevation-profile-drawing-stats .elevation-profile-metric strong {
+    font-size: 0.65rem;
   }
 
   .elevation-profile-tooltip {
@@ -2096,6 +2229,7 @@ body {
 .app[data-theme='dark'] .layer-switcher-option,
 .app[data-theme='dark'] .terrain-toggle-mode,
 .app[data-theme='dark'] .file-panel-trigger,
+.app[data-theme='dark'] .drawing-path-trigger,
 .app[data-theme='dark'] .elevation-control,
 .app[data-theme='dark'] .elevation-reset,
 .app[data-theme='dark'] .place-search,
@@ -2124,6 +2258,7 @@ body {
 .app[data-theme='dark'] .file-import-modal-cancel,
 .app[data-theme='dark'] .file-drop-zone,
 .app[data-theme='dark'] .elevation-profile-panel,
+.app[data-theme='dark'] .elevation-profile-header-action,
 .app[data-theme='dark'] .elevation-profile-close {
   border-color: var(--dark-border);
   background-color: var(--dark-surface);
@@ -2183,6 +2318,7 @@ body {
 .app[data-theme='dark'] .file-import-folder-control-action:hover,
 .app[data-theme='dark'] .file-import-folder-sort:hover,
 .app[data-theme='dark'] .file-import-modal-cancel:hover,
+.app[data-theme='dark'] .elevation-profile-header-action:hover:not(:disabled),
 .app[data-theme='dark'] .elevation-profile-close:hover {
   background-color: var(--dark-hover);
 }
@@ -2224,6 +2360,29 @@ body {
 
 .app[data-theme='dark'] .file-panel-trigger:hover {
   background-color: var(--dark-hover);
+}
+
+.app[data-theme='dark'] .drawing-path-trigger.is-active {
+  border-color: #3a7657;
+  background-color: #173a2b;
+  color: #a6f4c5;
+}
+
+.app[data-theme='dark'] .elevation-profile-header-action:disabled {
+  color: #98a2b3;
+  cursor: default;
+}
+
+.app[data-theme='dark'] .elevation-profile-drawing-stats {
+  background-color: var(--dark-surface-inset);
+}
+
+.app[data-theme='dark'] .elevation-profile-drawing-stats .elevation-profile-metric span {
+  color: #d0d5dd;
+}
+
+.app[data-theme='dark'] .elevation-profile-drawing-error {
+  color: #fda29b;
 }
 
 .app[data-theme='dark'] .file-import-upload {

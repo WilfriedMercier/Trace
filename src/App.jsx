@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import Map from './Map.jsx'
 import AccountMenu from './AccountMenu.jsx'
 import FileImportPanel from './FileImportPanel.jsx'
@@ -48,6 +55,28 @@ function getTrackColor(index) {
         .padStart(2, '0'),
     )
     .join('')}`
+}
+
+function createDrawingTrack(points) {
+  return {
+    fileId: 'drawing-preview',
+    fileName: 'Nouveau parcours.geojson',
+    displayName: 'Nouveau parcours',
+    color: '#218c55',
+    geojson: {
+      type: 'FeatureCollection',
+      features: [
+        {
+          type: 'Feature',
+          properties: {},
+          geometry: {
+            type: 'LineString',
+            coordinates: points,
+          },
+        },
+      ],
+    },
+  }
 }
 
 function LayerSwitcher({ current, onSelect }) {
@@ -179,6 +208,34 @@ function TerrainToggle({ is3dEnabled, onToggle }) {
           {is3dEnabled ? '2D' : '3D'}
         </span>
       </span>
+    </button>
+  )
+}
+
+function DrawingPathControl({ isActive, onToggle }) {
+  return (
+    <button
+      type="button"
+      className={`drawing-path-trigger${isActive ? ' is-active' : ''}`}
+      aria-label={isActive ? 'Quitter le traçage' : 'Tracer une randonnée'}
+      aria-pressed={isActive}
+      title={isActive ? 'Quitter le traçage' : 'Tracer une randonnée'}
+      onClick={onToggle}
+    >
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 24 24"
+        width="22"
+        height="22"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="m14 5 5 5M4 20l4.4-.9L19.7 7.8a2.1 2.1 0 0 0-3-3L5.3 16.1 4 20Z" />
+        <path d="M5 15.5 8.5 19" />
+      </svg>
     </button>
   )
 }
@@ -528,9 +585,21 @@ export default function App() {
   const [activeProfileFileId, setActiveProfileFileId] = useState(null)
   const [profilePanelHeight, setProfilePanelHeight] = useState(null)
   const [hoveredPoint, setHoveredPoint] = useState(null)
+  const [isDrawingPath, setIsDrawingPath] = useState(false)
+  const [drawingPoints, setDrawingPoints] = useState([])
+  const drawingPointsRef = useRef(drawingPoints)
+  const [undoDrawingSnapshots, setUndoDrawingSnapshots] = useState([])
+  const [redoDrawingSnapshots, setRedoDrawingSnapshots] = useState([])
+  const [drawingError, setDrawingError] = useState('')
+  drawingPointsRef.current = drawingPoints
   const activeProfileTrack = tracks.find(
     (track) => track.fileId === activeProfileFileId,
   )
+  const drawingTrack = useMemo(
+    () => createDrawingTrack(drawingPoints),
+    [drawingPoints],
+  )
+  const profileTrack = isDrawingPath ? drawingTrack : activeProfileTrack
 
   const handleTerrainToggle = (enabled) => {
     if (enabled) setElevationFactor(1)
@@ -586,10 +655,105 @@ export default function App() {
     setCenterTarget(null)
     setActiveProfileFileId(null)
     setHoveredPoint(null)
+    setIsDrawingPath(false)
+    setDrawingPoints([])
+    drawingPointsRef.current = []
+    setUndoDrawingSnapshots([])
+    setRedoDrawingSnapshots([])
+    setDrawingError('')
+  }
+
+  const toggleDrawingPath = () => {
+    if (isDrawingPath) {
+      setIsDrawingPath(false)
+      setDrawingError('')
+      return
+    }
+
+    setActiveProfileFileId(null)
+    setHoveredPoint(null)
+    setActiveControl(null)
+    setDrawingPoints([])
+    drawingPointsRef.current = []
+    setUndoDrawingSnapshots([])
+    setRedoDrawingSnapshots([])
+    setDrawingError('')
+    setIsDrawingPath(true)
+  }
+
+  const commitDrawingPoints = (nextPoints) => {
+    const previousPoints = drawingPointsRef.current
+    setUndoDrawingSnapshots((snapshots) => [...snapshots, previousPoints])
+    setRedoDrawingSnapshots([])
+    drawingPointsRef.current = nextPoints
+    setDrawingPoints(nextPoints)
+    setDrawingError('')
+  }
+
+  const addDrawingPoint = (coordinates) => {
+    commitDrawingPoints([...drawingPointsRef.current, coordinates])
+  }
+
+  const insertDrawingPoint = (index, coordinates) => {
+    const currentPoints = drawingPointsRef.current
+    if (index < 0 || index > currentPoints.length) return
+
+    const nextPoints = [...currentPoints]
+    nextPoints.splice(index, 0, coordinates)
+    commitDrawingPoints(nextPoints)
+  }
+
+  const startMovingDrawingPoint = () => {
+    const previousPoints = drawingPointsRef.current
+    setUndoDrawingSnapshots((snapshots) => [...snapshots, previousPoints])
+    setRedoDrawingSnapshots([])
+  }
+
+  const moveDrawingPoint = (index, coordinates) => {
+    const currentPoints = drawingPointsRef.current
+    if (index < 0 || index >= currentPoints.length) return
+
+    const nextPoints = currentPoints.map((point, pointIndex) =>
+      pointIndex === index ? coordinates : point,
+    )
+    drawingPointsRef.current = nextPoints
+    setDrawingPoints(nextPoints)
+    setDrawingError('')
+  }
+
+  const undoDrawingChange = () => {
+    if (undoDrawingSnapshots.length === 0) return
+
+    const previousPoints = undoDrawingSnapshots.at(-1)
+    const currentPoints = drawingPointsRef.current
+    setRedoDrawingSnapshots((snapshots) => [
+      ...snapshots,
+      currentPoints,
+    ])
+    setUndoDrawingSnapshots((snapshots) => snapshots.slice(0, -1))
+    drawingPointsRef.current = previousPoints
+    setDrawingPoints(previousPoints)
+  }
+
+  const redoDrawingChange = () => {
+    if (redoDrawingSnapshots.length === 0) return
+
+    const nextPoints = redoDrawingSnapshots.at(-1)
+    const currentPoints = drawingPointsRef.current
+    setUndoDrawingSnapshots((snapshots) => [
+      ...snapshots,
+      currentPoints,
+    ])
+    setRedoDrawingSnapshots((snapshots) => snapshots.slice(0, -1))
+    drawingPointsRef.current = nextPoints
+    setDrawingPoints(nextPoints)
   }
 
   return (
-    <div className="app" data-theme={theme}>
+    <div
+      className={`app${isDrawingPath ? ' is-drawing-path' : ''}`}
+      data-theme={theme}
+    >
       <div className="map-wrapper">
         <Map
           selected={selected}
@@ -600,6 +764,13 @@ export default function App() {
           selectedTrack={activeProfileTrack}
           centerTarget={centerTarget}
           hoveredPoint={hoveredPoint}
+          isDrawingPath={isDrawingPath}
+          drawingPoints={drawingPoints}
+          onDrawingPoint={addDrawingPoint}
+          onInsertDrawingPoint={insertDrawingPoint}
+          onStartMovingDrawingPoint={startMovingDrawingPoint}
+          onMoveDrawingPoint={moveDrawingPoint}
+          onDrawingError={setDrawingError}
         />
         <AccountMenu
           theme={theme}
@@ -636,15 +807,34 @@ export default function App() {
             setHoveredPoint(null)
           }}
         />
-        {activeProfileTrack && (
+        <DrawingPathControl
+          isActive={isDrawingPath}
+          onToggle={toggleDrawingPath}
+        />
+        {profileTrack && (
           <ElevationProfilePanel
-            track={activeProfileTrack}
+            track={profileTrack}
             height={profilePanelHeight}
             onHeightChange={setProfilePanelHeight}
-            onCenter={() => centerOnTrack(activeProfileTrack.fileId)}
+            isDrawingPath={isDrawingPath}
+            canUndoDrawingChange={undoDrawingSnapshots.length > 0}
+            canRedoDrawingChange={redoDrawingSnapshots.length > 0}
+            drawingError={drawingError}
+            onUndoDrawingChange={undoDrawingChange}
+            onRedoDrawingChange={redoDrawingChange}
+            onCenter={
+              isDrawingPath
+                ? undefined
+                : () => centerOnTrack(activeProfileTrack.fileId)
+            }
             onClose={() => {
-              setActiveProfileFileId(null)
-              setHoveredPoint(null)
+              if (isDrawingPath) {
+                setIsDrawingPath(false)
+                setDrawingError('')
+              } else {
+                setActiveProfileFileId(null)
+                setHoveredPoint(null)
+              }
             }}
             onHoverPoint={setHoveredPoint}
           />

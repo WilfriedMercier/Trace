@@ -1,5 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { buildElevationProfile, buildLocalGradeProfile } from './elevationProfile.js'
+import {
+  buildElevationProfile,
+  buildLocalGradeProfile,
+  summarizeTrack,
+} from './elevationProfile.js'
 import PanelResizeHandle from './PanelResizeHandle.jsx'
 
 const CHART_MARGIN = { top: 14, right: 16, bottom: 30, left: 48 }
@@ -20,6 +24,7 @@ function formatElevation(elevation) {
 }
 
 function formatGrade(gradePercent) {
+  if (gradePercent === null || !Number.isFinite(gradePercent)) return '—'
   const sign = gradePercent > 0 ? '+' : ''
   return `${sign}${gradePercent.toFixed(1)}%`
 }
@@ -57,6 +62,12 @@ export default function ElevationProfilePanel({
   track,
   height,
   onHeightChange,
+  isDrawingPath = false,
+  canUndoDrawingChange = false,
+  canRedoDrawingChange = false,
+  drawingError = '',
+  onUndoDrawingChange,
+  onRedoDrawingChange,
   onClose,
   onCenter,
   onHoverPoint,
@@ -71,6 +82,7 @@ export default function ElevationProfilePanel({
     () => buildLocalGradeProfile(profile),
     [profile],
   )
+  const statistics = useMemo(() => summarizeTrack(track), [track])
   const totalDistance = profile.at(-1)?.distance ?? 0
   const elevationRange = profile.reduce(
     (range, sample) => ({
@@ -79,10 +91,15 @@ export default function ElevationProfilePanel({
     }),
     { min: Infinity, max: -Infinity },
   )
-  const elevationSpan = Math.max(1, elevationRange.max - elevationRange.min)
+  const elevationSpan =
+    profile.length > 0
+      ? Math.max(1, elevationRange.max - elevationRange.min)
+      : 1
   const elevationPadding = elevationSpan * 0.06
-  const minElevation = elevationRange.min - elevationPadding
-  const maxElevation = elevationRange.max + elevationPadding
+  const minElevation =
+    profile.length > 0 ? elevationRange.min - elevationPadding : 0
+  const maxElevation =
+    profile.length > 0 ? elevationRange.max + elevationPadding : 1
   const plotWidth = Math.max(
     1,
     chartSize.width - CHART_MARGIN.left - CHART_MARGIN.right,
@@ -219,7 +236,7 @@ export default function ElevationProfilePanel({
 
   return (
     <section
-      className={`elevation-profile-panel${showCompactTooltip ? ' has-compact-tooltip' : ''}`}
+      className={`elevation-profile-panel${isDrawingPath ? ' is-drawing' : ''}${showCompactTooltip ? ' has-compact-tooltip' : ''}`}
       style={{
         '--track-color': track.color ?? '#d12f2f',
         ...(height === null
@@ -228,48 +245,166 @@ export default function ElevationProfilePanel({
       }}
       aria-labelledby="elevation-profile-title"
     >
-      <PanelResizeHandle
-        axis="vertical"
-        label="Redimensionner la hauteur du profil d’altitude"
-        minSize={showCompactTooltip ? 220 : 180}
-        onResize={onHeightChange}
-      />
+      {onHeightChange && (
+        <PanelResizeHandle
+          axis="vertical"
+          label="Redimensionner la hauteur du profil d’altitude"
+          minSize={isDrawingPath ? 220 : showCompactTooltip ? 220 : 180}
+          onResize={onHeightChange}
+        />
+      )}
       <header className="elevation-profile-header">
         <div className="elevation-profile-heading">
-          <h2 id="elevation-profile-title">Profil d’altitude</h2>
+          <h2 id="elevation-profile-title">
+            {isDrawingPath ? 'Nouveau parcours' : 'Profil d’altitude'}
+          </h2>
+          {!isDrawingPath && (
+            <button
+              type="button"
+              className="elevation-profile-track-name"
+              title={`Recentrer la carte sur ${trackName}`}
+              aria-label={`Recentrer la carte sur ${trackName}`}
+              onClick={onCenter}
+            >
+              {trackName}
+            </button>
+          )}
+        </div>
+        <div className="elevation-profile-header-actions">
+          {isDrawingPath && (
+            <>
+              <button
+                type="button"
+                className="elevation-profile-header-action"
+                aria-label="Annuler la dernière modification"
+                title="Annuler la dernière modification"
+                disabled={!canUndoDrawingChange}
+                onClick={onUndoDrawingChange}
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  width="18"
+                  height="18"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="m9 14-5-5 5-5M4 9h10a6 6 0 0 1 0 12h-2" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                className="elevation-profile-header-action"
+                aria-label="Rétablir la dernière modification"
+                title="Rétablir la dernière modification"
+                disabled={!canRedoDrawingChange}
+                onClick={onRedoDrawingChange}
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  width="18"
+                  height="18"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="m15 14 5-5-5-5m5 5H10a6 6 0 0 0 0 12h2" />
+                </svg>
+              </button>
+            </>
+          )}
+          {isDrawingPath && (
+            <button
+              type="button"
+              className="elevation-profile-header-action"
+              aria-label="Enregistrer le parcours (bientôt disponible)"
+              title="Enregistrer le parcours (bientôt disponible)"
+              disabled
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                width="18"
+                height="18"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M5 4h12l3 3v13H4V4h1Z" />
+                <path d="M8 4v6h8V4M8 20v-6h8v6" />
+              </svg>
+            </button>
+          )}
           <button
             type="button"
-            className="elevation-profile-track-name"
-            title={`Recentrer la carte sur ${trackName}`}
-            aria-label={`Recentrer la carte sur ${trackName}`}
-            onClick={onCenter}
+            className="elevation-profile-close"
+            aria-label={
+              isDrawingPath ? 'Quitter le traçage' : 'Fermer le profil d’altitude'
+            }
+            onClick={() => {
+              handlePointerLeave()
+              onClose()
+            }}
           >
-            {trackName}
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              width="18"
+              height="18"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+            >
+              <path d="m6 6 12 12M18 6 6 18" />
+            </svg>
           </button>
         </div>
-        <button
-          type="button"
-          className="elevation-profile-close"
-          aria-label="Fermer le profil d’altitude"
-          onClick={() => {
-            handlePointerLeave()
-            onClose()
-          }}
-        >
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 24 24"
-            width="18"
-            height="18"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-          >
-            <path d="m6 6 12 12M18 6 6 18" />
-          </svg>
-        </button>
       </header>
+
+      {isDrawingPath && (
+        <>
+          <div
+            className="elevation-profile-drawing-stats"
+            role="group"
+            aria-label="Statistiques du nouveau parcours"
+          >
+            <ProfileMetric
+              label="Distance"
+              value={formatDistance(statistics.distance)}
+            />
+            <ProfileMetric
+              label="D+"
+              value={formatElevation(statistics.ascent)}
+            />
+            <ProfileMetric
+              label="D−"
+              value={formatElevation(statistics.descent)}
+            />
+            <ProfileMetric
+              label="Pente montée"
+              value={formatGrade(statistics.averageUphillGrade)}
+            />
+            <ProfileMetric
+              label="Pente descente"
+              value={formatGrade(statistics.averageDownhillGrade)}
+            />
+          </div>
+          {drawingError && (
+            <p className="elevation-profile-drawing-error" role="status">
+              {drawingError}
+            </p>
+          )}
+        </>
+      )}
 
       {showCompactTooltip && (
         <div className="elevation-profile-touch-tooltip" aria-hidden="true">
@@ -362,6 +497,14 @@ export default function ElevationProfilePanel({
 
           <path className="elevation-profile-area" d={areaPath} />
           <path className="elevation-profile-line" d={linePath} />
+          {chartPoints.length === 1 && (
+            <circle
+              className="elevation-profile-waypoint"
+              cx={chartPoints[0].x}
+              cy={chartPoints[0].y}
+              r="4"
+            />
+          )}
           {hoveredSample && hoveredChartPoint && (
             <g className="elevation-profile-cursor" aria-hidden="true">
               <line

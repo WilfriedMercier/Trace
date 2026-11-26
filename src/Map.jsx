@@ -19,6 +19,15 @@ const TRACK_FLAG_SOURCE_ID = 'selected-track-flags'
 const TRACK_FLAG_LAYER_ID = 'selected-track-flag-markers'
 const START_FLAG_IMAGE_ID = 'track-start-flag'
 const END_FLAG_IMAGE_ID = 'track-end-flag'
+const DRAWING_LINE_SOURCE_ID = 'drawing-route'
+const DRAWING_POINTS_SOURCE_ID = 'drawing-waypoints'
+const DRAWING_START_SOURCE_ID = 'drawing-start'
+const DRAWING_LINE_LAYER_ID = 'drawing-route-line'
+const DRAWING_POINTS_LAYER_ID = 'drawing-waypoint-markers'
+const DRAWING_START_LAYER_ID = 'drawing-start-flag'
+const DRAWING_LINE_CLICK_DELAY = 400
+const DRAWING_LINE_HIT_TOLERANCE = 6
+const DRAWING_DOUBLE_CLICK_TOLERANCE = 14
 
 function getTrackEndpoints(track) {
   const features = track?.geojson.features ?? []
@@ -47,6 +56,98 @@ function getTrackFlagFeatureCollection(track) {
       },
     })),
   }
+}
+
+function getDrawingFeatureCollections(points, isDrawingPath) {
+  const activePoints = isDrawingPath ? points : []
+  const coordinates = activePoints.map(([longitude, latitude]) => [
+    longitude,
+    latitude,
+  ])
+  const line = coordinates.length > 1
+    ? [
+        {
+          type: 'Feature',
+          properties: {},
+          geometry: { type: 'LineString', coordinates },
+        },
+      ]
+    : []
+  const waypoints = coordinates.map((position, index) => ({
+    type: 'Feature',
+    properties: { index },
+    geometry: { type: 'Point', coordinates: position },
+  }))
+  const start = coordinates.length > 0
+    ? [
+        {
+          type: 'Feature',
+          properties: {},
+          geometry: { type: 'Point', coordinates: coordinates[0] },
+        },
+      ]
+    : []
+
+  return {
+    line: { type: 'FeatureCollection', features: line },
+    waypoints: { type: 'FeatureCollection', features: waypoints },
+    start: { type: 'FeatureCollection', features: start },
+  }
+}
+
+function getDrawingPointIndex(map, point) {
+  const feature = map.queryRenderedFeatures(point, {
+    layers: [DRAWING_POINTS_LAYER_ID],
+  })[0]
+  const index = feature?.properties?.index
+  return Number.isInteger(index) ? index : null
+}
+
+function getDrawingSegmentIndex(map, point, points) {
+  if (points.length < 2) return null
+
+  const tolerance = DRAWING_LINE_HIT_TOLERANCE
+  const lineFeatures = map.queryRenderedFeatures(
+    [
+      [point.x - tolerance, point.y - tolerance],
+      [point.x + tolerance, point.y + tolerance],
+    ],
+    { layers: [DRAWING_LINE_LAYER_ID] },
+  )
+  if (lineFeatures.length === 0) return null
+
+  let closestSegmentIndex = null
+  let closestDistanceSquared = Number.POSITIVE_INFINITY
+
+  for (let index = 0; index < points.length - 1; index += 1) {
+    const start = map.project([points[index][0], points[index][1]])
+    const end = map.project([points[index + 1][0], points[index + 1][1]])
+    const segmentX = end.x - start.x
+    const segmentY = end.y - start.y
+    const segmentLengthSquared = segmentX ** 2 + segmentY ** 2
+    const ratio =
+      segmentLengthSquared === 0
+        ? 0
+        : Math.max(
+            0,
+            Math.min(
+              1,
+              ((point.x - start.x) * segmentX +
+                (point.y - start.y) * segmentY) /
+                segmentLengthSquared,
+            ),
+          )
+    const distanceX = point.x - (start.x + ratio * segmentX)
+    const distanceY = point.y - (start.y + ratio * segmentY)
+    const distanceSquared = distanceX ** 2 + distanceY ** 2
+
+    if (distanceSquared < closestDistanceSquared) {
+      closestDistanceSquared = distanceSquared
+      closestSegmentIndex = index
+    }
+  }
+
+  return closestSegmentIndex
 }
 
 function createFlagImage(endpoint) {
@@ -146,6 +247,13 @@ export default function Map({
   selectedTrack,
   centerTarget,
   hoveredPoint,
+  isDrawingPath,
+  drawingPoints,
+  onDrawingPoint,
+  onInsertDrawingPoint,
+  onStartMovingDrawingPoint,
+  onMoveDrawingPoint,
+  onDrawingError,
 }) {
   const containerRef = useRef(null)
   const mapRef = useRef(null)
@@ -156,6 +264,18 @@ export default function Map({
   const currentExaggerationRef = useRef(1)
   const tracksRef = useRef(tracks)
   const selectedTrackRef = useRef(selectedTrack)
+  const isDrawingPathRef = useRef(isDrawingPath)
+  const drawingPointsRef = useRef(drawingPoints)
+  const onDrawingPointRef = useRef(onDrawingPoint)
+  const onInsertDrawingPointRef = useRef(onInsertDrawingPoint)
+  const onStartMovingDrawingPointRef = useRef(onStartMovingDrawingPoint)
+  const onMoveDrawingPointRef = useRef(onMoveDrawingPoint)
+  const onDrawingErrorRef = useRef(onDrawingError)
+  const draggingPointIndexRef = useRef(null)
+  const pointPointerDownRef = useRef(null)
+  const suppressPointClickRef = useRef(null)
+  const pendingLineClickRef = useRef(null)
+  const wasDragPanEnabledRef = useRef(false)
   const [isMapReady, setIsMapReady] = useState(false)
   
   selectedRef.current = selected
@@ -163,6 +283,13 @@ export default function Map({
   elevationFactorRef.current = elevationFactor
   tracksRef.current = tracks
   selectedTrackRef.current = selectedTrack
+  isDrawingPathRef.current = isDrawingPath
+  drawingPointsRef.current = drawingPoints
+  onDrawingPointRef.current = onDrawingPoint
+  onInsertDrawingPointRef.current = onInsertDrawingPoint
+  onStartMovingDrawingPointRef.current = onStartMovingDrawingPoint
+  onMoveDrawingPointRef.current = onMoveDrawingPoint
+  onDrawingErrorRef.current = onDrawingError
 
   const applyTerrain = useCallback((enabled) => {
     const map = mapRef.current
@@ -194,7 +321,240 @@ export default function Map({
     }
   }, [])
 
+  const addPointAtLocation = useCallback((location, insertAfterSegment = null) => {
+    const map = mapRef.current
+    if (!map) return
+
+    let attempts = 0
+
+    const addPoint = () => {
+      if (!isDrawingPathRef.current) return
+
+      const elevation = map.queryTerrainElevation(location)
+      if (!Number.isFinite(elevation)) {
+        if (attempts < 2) {
+          attempts += 1
+          map.once('idle', addPoint)
+          map.triggerRepaint()
+        } else {
+          onDrawingErrorRef.current?.(
+            'Les données d’altitude ne sont pas disponibles ici. Réessayez après le chargement du relief.',
+          )
+        }
+        return
+      }
+
+      const exaggeration = is3dEnabledRef.current
+        ? currentExaggerationRef.current
+        : 1
+      const coordinates = [
+        location[0],
+        location[1],
+        elevation / exaggeration,
+      ]
+      if (insertAfterSegment === null) {
+        onDrawingPointRef.current?.(coordinates)
+      } else {
+        onInsertDrawingPointRef.current?.(
+          insertAfterSegment + 1,
+          coordinates,
+        )
+      }
+      onDrawingErrorRef.current?.('')
+    }
+
+    addPoint()
+  }, [])
+
+  const handleDrawingMapClick = useCallback((event) => {
+    const pointClick = suppressPointClickRef.current
+    suppressPointClickRef.current = null
+    if (
+      pointClick &&
+      (Math.hypot(event.point.x - pointClick.x, event.point.y - pointClick.y) < 16 ||
+        Math.hypot(
+          event.point.x - pointClick.finalX,
+          event.point.y - pointClick.finalY,
+        ) < 16)
+    ) {
+      return
+    }
+
+    if (!isDrawingPathRef.current) return
+
+    const map = mapRef.current
+    if (!map || !styleLoadedRef.current) return
+
+    const location = [event.lngLat.lng, event.lngLat.lat]
+    const segmentIndex = getDrawingSegmentIndex(
+      map,
+      event.point,
+      drawingPointsRef.current,
+    )
+    const pendingClick = pendingLineClickRef.current
+    if (pendingClick) {
+      const isDoubleClick =
+        segmentIndex === pendingClick.segmentIndex &&
+        Date.now() - pendingClick.timestamp <= DRAWING_LINE_CLICK_DELAY &&
+        Math.hypot(
+          event.point.x - pendingClick.x,
+          event.point.y - pendingClick.y,
+        ) <= DRAWING_DOUBLE_CLICK_TOLERANCE
+
+      window.clearTimeout(pendingClick.timer)
+      pendingLineClickRef.current = null
+      if (isDoubleClick) {
+        const firstPoint = drawingPointsRef.current[segmentIndex]
+        const secondPoint = drawingPointsRef.current[segmentIndex + 1]
+        if (firstPoint && secondPoint) {
+          addPointAtLocation(
+            [
+              (firstPoint[0] + secondPoint[0]) / 2,
+              (firstPoint[1] + secondPoint[1]) / 2,
+            ],
+            segmentIndex,
+          )
+        }
+        return
+      }
+
+      addPointAtLocation(pendingClick.location)
+    }
+
+    if (segmentIndex !== null) {
+      const pendingLineClick = {
+        x: event.point.x,
+        y: event.point.y,
+        timestamp: Date.now(),
+        segmentIndex,
+        location,
+        timer: null,
+      }
+      pendingLineClick.timer = window.setTimeout(() => {
+        if (pendingLineClickRef.current !== pendingLineClick) return
+        pendingLineClickRef.current = null
+        addPointAtLocation(location)
+      }, DRAWING_LINE_CLICK_DELAY)
+      pendingLineClickRef.current = pendingLineClick
+      return
+    }
+
+    addPointAtLocation(location)
+  }, [addPointAtLocation])
+
+  const handleDrawingPointMouseDown = useCallback((event) => {
+    suppressPointClickRef.current = null
+    pointPointerDownRef.current = null
+
+    if (
+      event.originalEvent.button !== 0 ||
+      !isDrawingPathRef.current ||
+      !styleLoadedRef.current
+    ) {
+      return
+    }
+
+    const map = mapRef.current
+    if (!map) return
+
+    const pointIndex = getDrawingPointIndex(map, event.point)
+    if (pointIndex === null) return
+
+    event.preventDefault()
+    pointPointerDownRef.current = {
+      x: event.point.x,
+      y: event.point.y,
+      movementStarted: false,
+    }
+    draggingPointIndexRef.current = pointIndex
+    wasDragPanEnabledRef.current = map.dragPan.isEnabled()
+    map.dragPan.disable()
+    map.getCanvas().style.cursor = 'grabbing'
+  }, [])
+
+  const handleDrawingMapMove = useCallback((event) => {
+    const map = mapRef.current
+    if (!map || !styleLoadedRef.current) return
+
+    const draggedPointIndex = draggingPointIndexRef.current
+    if (draggedPointIndex !== null) {
+      if (!isDrawingPathRef.current) return
+
+      const pointerDown = pointPointerDownRef.current
+      if (!pointerDown) return
+      if (
+        !pointerDown.movementStarted &&
+        Math.hypot(
+          event.point.x - pointerDown.x,
+          event.point.y - pointerDown.y,
+        ) < 2
+      ) {
+        return
+      }
+
+      const elevation = map.queryTerrainElevation(event.lngLat)
+      if (!Number.isFinite(elevation)) {
+        onDrawingErrorRef.current?.(
+          'Les données d’altitude ne sont pas disponibles ici. Réessayez après le chargement du relief.',
+        )
+        return
+      }
+
+      if (!pointerDown.movementStarted) {
+        pointerDown.movementStarted = true
+        onStartMovingDrawingPointRef.current?.()
+      }
+
+      const exaggeration = is3dEnabledRef.current
+        ? currentExaggerationRef.current
+        : 1
+      onMoveDrawingPointRef.current?.(draggedPointIndex, [
+        event.lngLat.lng,
+        event.lngLat.lat,
+        elevation / exaggeration,
+      ])
+      map.getCanvas().style.cursor = 'grabbing'
+      return
+    }
+
+    const pointIndex = isDrawingPathRef.current
+      ? getDrawingPointIndex(map, event.point)
+      : null
+    map.getCanvas().style.cursor = pointIndex !== null
+      ? 'grab'
+      : isDrawingPathRef.current
+        ? 'crosshair'
+        : ''
+  }, [])
+
+  const handleDrawingPointMouseUp = useCallback((event) => {
+    const map = mapRef.current
+    if (!map || draggingPointIndexRef.current === null) return
+
+    draggingPointIndexRef.current = null
+    if (pointPointerDownRef.current) {
+      suppressPointClickRef.current = {
+        x: pointPointerDownRef.current.x,
+        y: pointPointerDownRef.current.y,
+        finalX: event?.point?.x ?? pointPointerDownRef.current.x,
+        finalY: event?.point?.y ?? pointPointerDownRef.current.y,
+      }
+    }
+    pointPointerDownRef.current = null
+    if (wasDragPanEnabledRef.current) map.dragPan.enable()
+    wasDragPanEnabledRef.current = false
+    const pointIndex = isDrawingPathRef.current && event?.point
+      ? getDrawingPointIndex(map, event.point)
+      : null
+    map.getCanvas().style.cursor = pointIndex !== null
+      ? 'grab'
+      : isDrawingPathRef.current
+        ? 'crosshair'
+        : ''
+  }, [])
+
   useEffect(() => {
+    styleLoadedRef.current = false
     setWorkerUrl(MapLibreWorker)
 
     const map = new MapLibreMap({
@@ -313,18 +673,96 @@ export default function Map({
           'icon-rotation-alignment': 'viewport',
         },
       })
+      map.addSource(DRAWING_LINE_SOURCE_ID, {
+        type: 'geojson',
+        data: getDrawingFeatureCollections([], false).line,
+      })
+      map.addLayer({
+        id: DRAWING_LINE_LAYER_ID,
+        type: 'line',
+        source: DRAWING_LINE_SOURCE_ID,
+        paint: {
+          'line-color': '#218c55',
+          'line-width': 4,
+          'line-opacity': 0.95,
+        },
+        layout: {
+          'line-cap': 'round',
+          'line-join': 'round',
+        },
+      })
+      map.addSource(DRAWING_POINTS_SOURCE_ID, {
+        type: 'geojson',
+        data: getDrawingFeatureCollections([], false).waypoints,
+      })
+      map.addLayer({
+        id: DRAWING_POINTS_LAYER_ID,
+        type: 'circle',
+        source: DRAWING_POINTS_SOURCE_ID,
+        paint: {
+          'circle-radius': 9,
+          'circle-color': '#218c55',
+          'circle-stroke-color': '#ffffff',
+          'circle-stroke-width': 2,
+        },
+      })
+      map.addSource(DRAWING_START_SOURCE_ID, {
+        type: 'geojson',
+        data: getDrawingFeatureCollections([], false).start,
+      })
+      map.addLayer({
+        id: DRAWING_START_LAYER_ID,
+        type: 'symbol',
+        source: DRAWING_START_SOURCE_ID,
+        layout: {
+          'icon-image': START_FLAG_IMAGE_ID,
+          'icon-anchor': 'bottom',
+          'icon-size': 1.2,
+          'icon-allow-overlap': true,
+          'icon-ignore-placement': true,
+          'icon-pitch-alignment': 'viewport',
+          'icon-rotation-alignment': 'viewport',
+        },
+      })
       applyTerrain(is3dEnabledRef.current)
       setIsMapReady(true)
     })
 
     map.on('zoom', handleZoom)
+    map.on('click', handleDrawingMapClick)
+    map.on('mousedown', handleDrawingPointMouseDown)
+    map.on('mousemove', handleDrawingMapMove)
+    map.on('mouseup', handleDrawingPointMouseUp)
+    const handleWindowMouseUp = () => {
+      if (draggingPointIndexRef.current !== null) {
+        handleDrawingPointMouseUp()
+      }
+    }
+    window.addEventListener('mouseup', handleWindowMouseUp)
 
     return () => {
+      styleLoadedRef.current = false
+      if (pendingLineClickRef.current) {
+        window.clearTimeout(pendingLineClickRef.current.timer)
+        pendingLineClickRef.current = null
+      }
       map.off('zoom', handleZoom)
+      map.off('click', handleDrawingMapClick)
+      map.off('mousedown', handleDrawingPointMouseDown)
+      map.off('mousemove', handleDrawingMapMove)
+      map.off('mouseup', handleDrawingPointMouseUp)
+      window.removeEventListener('mouseup', handleWindowMouseUp)
       canvasContainer.removeEventListener('wheel', handleTrackpadRotation, true)
       map.remove()
     }
-  }, [applyTerrain])
+  }, [
+    applyTerrain,
+    handleDrawingMapClick,
+    handleDrawingMapMove,
+    handleDrawingPointMouseDown,
+    handleDrawingPointMouseUp,
+    handleZoom,
+  ])
 
   useEffect(() => {
     const map = mapRef.current
@@ -341,8 +779,17 @@ export default function Map({
   }, [selected])
 
   useEffect(() => {
+    const map = mapRef.current
+    if (!isMapReady || !map || !styleLoadedRef.current) return
+
+    if (!is3dEnabled && isDrawingPath) {
+      map.setTerrain({ source: TERRAIN_SOURCE_ID, exaggeration: 1 })
+      map.easeTo({ pitch: 0, duration: 500 })
+      return
+    }
+
     applyTerrain(is3dEnabled)
-  }, [applyTerrain, is3dEnabled])
+  }, [applyTerrain, is3dEnabled, isDrawingPath, isMapReady])
 
   useEffect(() => {
     const map = mapRef.current
@@ -359,6 +806,46 @@ export default function Map({
     const source = mapRef.current?.getSource(TRACK_SOURCE_ID)
     source?.setData(getTrackFeatureCollection(tracks))
   }, [isMapReady, tracks])
+
+  useEffect(() => {
+    if (!isMapReady) return
+    const map = mapRef.current
+    if (!map) return
+
+    const featureCollections = getDrawingFeatureCollections(
+      drawingPoints,
+      isDrawingPath,
+    )
+    map.getSource(DRAWING_LINE_SOURCE_ID)?.setData(featureCollections.line)
+    map.getSource(DRAWING_POINTS_SOURCE_ID)?.setData(
+      featureCollections.waypoints,
+    )
+    map.getSource(DRAWING_START_SOURCE_ID)?.setData(featureCollections.start)
+  }, [drawingPoints, isDrawingPath, isMapReady])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!isMapReady || !map) return
+
+    if (isDrawingPath) {
+      map.doubleClickZoom.disable()
+      return
+    }
+
+    map.doubleClickZoom.enable()
+    if (pendingLineClickRef.current) {
+      window.clearTimeout(pendingLineClickRef.current.timer)
+      pendingLineClickRef.current = null
+    }
+
+    if (draggingPointIndexRef.current !== null) {
+      draggingPointIndexRef.current = null
+      pointPointerDownRef.current = null
+      if (wasDragPanEnabledRef.current) map.dragPan.enable()
+      wasDragPanEnabledRef.current = false
+    }
+    map.getCanvas().style.cursor = ''
+  }, [isDrawingPath, isMapReady])
 
   useEffect(() => {
     if (!isMapReady) return

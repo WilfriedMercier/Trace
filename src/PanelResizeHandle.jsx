@@ -47,11 +47,14 @@ export default function PanelResizeHandle({
   const [measurements, setMeasurements] = useState(null)
 
   useEffect(() => {
-    const panel = handleRef.current?.parentElement
-    if (!panel) return undefined
+    const handle = handleRef.current
+    const panel = handle?.parentElement
+    if (!handle || !panel) return undefined
 
     const updateMeasurements = () => {
-      const limits = getSizeLimits(handleRef.current, axis, minSize, maxSize)
+      if (!handle.isConnected || !panel.isConnected) return
+
+      const limits = getSizeLimits(handle, axis, minSize, maxSize)
       setMeasurements({
         value: Math.round(
           panel.getBoundingClientRect()[
