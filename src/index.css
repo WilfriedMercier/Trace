@@ -23,6 +23,46 @@ body {
   inset: 0;
 }
 
+.drawing-route-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 2000;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.3);
+  backdrop-filter: blur(3px);
+  cursor: wait;
+}
+
+.drawing-route-loading-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 18px;
+  border: 1px solid #d5dbe5;
+  border-radius: 12px;
+  background: white;
+  box-shadow: 0 8px 24px rgba(16, 24, 40, 0.2);
+  color: #344054;
+  font-weight: 600;
+}
+
+.drawing-route-spinner {
+  width: 26px;
+  height: 26px;
+  flex: 0 0 26px;
+  border: 3px solid #d0d5dd;
+  border-top-color: #0b57d0;
+  border-radius: 50%;
+  animation: drawing-route-spin 800ms linear infinite;
+}
+
+@keyframes drawing-route-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .layer-switcher {
   position: absolute;
   top: 70px;
@@ -2307,6 +2347,7 @@ body {
 .app[data-theme='dark'] .account-login-modal,
 .app[data-theme='dark'] .account-login-close,
 .app[data-theme='dark'] .account-login-form input,
+.app[data-theme='dark'] .drawing-route-loading-card,
 .app[data-theme='dark'] .layer-switcher-trigger,
 .app[data-theme='dark'] .layer-switcher-menu,
 .app[data-theme='dark'] .layer-switcher-tabs,
@@ -2499,6 +2540,12 @@ body {
 .app[data-theme='dark'] .file-import-modal h2,
 .app[data-theme='dark'] .file-import-modal p,
 .app[data-theme='dark'] .file-import-folder-delete-list {
+  color: var(--dark-text);
+}
+
+.app[data-theme='dark'] .drawing-route-loading-card {
+  border-color: var(--dark-border);
+  background-color: var(--dark-surface);
   color: var(--dark-text);
 }
 

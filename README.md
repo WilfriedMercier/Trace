@@ -33,6 +33,14 @@ The place search uses the Géoplateforme geocoding API
 (`https://data.geopf.fr/geocodage/search`), which is accessible without an API
 key.
 
+The hike-drawing tool calculates pedestrian routes through the Géoplateforme
+navigation API (`bdtopo-osrm`, shortest-path optimization). Requests are
+debounced and serialized with at least 400 ms between calls, half the service's
+published rate limit. Undo/redo reuse cached routes, inserting a midpoint keeps
+the current route, and moving a waypoint requests a new route only after it is
+dropped. The map and elevation profile update from the returned route; the
+interface shows a loading overlay while it is being calculated.
+
 The right-side import panel accepts multiple GeoJSON and GPX files by file
 picker or drag-and-drop. GeoJSON `LineString`/`MultiLineString` features,
 `MultiPoint` geometries, ordered collections of `Point` features, and GPX

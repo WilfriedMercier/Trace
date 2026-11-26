@@ -12,6 +12,7 @@ import {
   terrainSource,
   TERRAIN_SOURCE_ID,
 } from './layers.js'
+import { calculateWalkingRoute } from './routing.js'
 
 const FRANCE_CENTER = [2.453485, 46.603354]
 const FRANCE_ZOOM = 6
@@ -33,6 +34,8 @@ const DRAWING_START_LAYER_ID = 'drawing-start-flag'
 const DRAWING_LINE_CLICK_DELAY = 400
 const DRAWING_LINE_HIT_TOLERANCE = 6
 const DRAWING_DOUBLE_CLICK_TOLERANCE = 14
+const DRAWING_ROUTE_DEBOUNCE_MS = 600
+const DRAWING_ROUTE_TIMEOUT_MS = 20000
 
 function getTrackEndpoints(track) {
   const features = track?.geojson.features ?? []
@@ -63,12 +66,15 @@ function getTrackFlagFeatureCollection(track) {
   }
 }
 
-function getDrawingFeatureCollections(points, isDrawingPath) {
+function getDrawingFeatureCollections(points, routePoints, isDrawingPath) {
   const activePoints = isDrawingPath ? points : []
-  const coordinates = activePoints.map(([longitude, latitude]) => [
+  const waypointCoordinates = activePoints.map(([longitude, latitude]) => [
     longitude,
     latitude,
   ])
+  const coordinates = isDrawingPath
+    ? routePoints.map(([longitude, latitude]) => [longitude, latitude])
+    : []
   const line = coordinates.length > 1
     ? [
         {
@@ -78,17 +84,17 @@ function getDrawingFeatureCollections(points, isDrawingPath) {
         },
       ]
     : []
-  const waypoints = coordinates.map((position, index) => ({
+  const waypoints = waypointCoordinates.map((position, index) => ({
     type: 'Feature',
     properties: { index },
     geometry: { type: 'Point', coordinates: position },
   }))
-  const start = coordinates.length > 0
+  const start = waypointCoordinates.length > 0
     ? [
         {
           type: 'Feature',
           properties: {},
-          geometry: { type: 'Point', coordinates: coordinates[0] },
+          geometry: { type: 'Point', coordinates: waypointCoordinates[0] },
         },
       ]
     : []
@@ -100,6 +106,115 @@ function getDrawingFeatureCollections(points, isDrawingPath) {
   }
 }
 
+function getCoordinateDistance(first, second) {
+  const radians = Math.PI / 180
+  const firstLatitude = first[1] * radians
+  const secondLatitude = second[1] * radians
+  const latitudeDifference = (second[1] - first[1]) * radians
+  const longitudeDifference = (second[0] - first[0]) * radians
+  const haversine =
+    Math.sin(latitudeDifference / 2) ** 2 +
+    Math.cos(firstLatitude) *
+      Math.cos(secondLatitude) *
+      Math.sin(longitudeDifference / 2) ** 2
+
+  return 12742017.6 * Math.asin(Math.min(1, Math.sqrt(haversine)))
+}
+
+function getDrawingRouteWithElevations(
+  map,
+  routeCoordinates,
+  waypoints,
+  exaggeration,
+) {
+  if (routeCoordinates.length === 0) {
+    throw new Error('Le service a renvoyé un itinéraire vide.')
+  }
+
+  const elevations = routeCoordinates.map((coordinate) => {
+    const elevation = map.queryTerrainElevation(coordinate)
+    return Number.isFinite(elevation) ? elevation / exaggeration : null
+  })
+
+  let minimumIndex = 0
+  waypoints.forEach((waypoint) => {
+    let nearestIndex = minimumIndex
+    let nearestDistance = Number.POSITIVE_INFINITY
+    for (let index = minimumIndex; index < routeCoordinates.length; index += 1) {
+      const latitudeScale = Math.cos((waypoint[1] * Math.PI) / 180)
+      const longitudeDifference =
+        (routeCoordinates[index][0] - waypoint[0]) * latitudeScale
+      const latitudeDifference = routeCoordinates[index][1] - waypoint[1]
+      const distance =
+        longitudeDifference ** 2 + latitudeDifference ** 2
+      if (distance < nearestDistance) {
+        nearestDistance = distance
+        nearestIndex = index
+      }
+    }
+
+    if (
+      !Number.isFinite(elevations[nearestIndex]) &&
+      Number.isFinite(waypoint[2])
+    ) {
+      elevations[nearestIndex] = waypoint[2]
+    }
+    minimumIndex = nearestIndex
+  })
+
+  const distances = [0]
+  for (let index = 1; index < routeCoordinates.length; index += 1) {
+    distances.push(
+      distances[index - 1] +
+        getCoordinateDistance(routeCoordinates[index - 1], routeCoordinates[index]),
+    )
+  }
+
+  elevations.forEach((elevation, index) => {
+    if (Number.isFinite(elevation)) return
+
+    let previousIndex = index - 1
+    while (
+      previousIndex >= 0 &&
+      !Number.isFinite(elevations[previousIndex])
+    ) {
+      previousIndex -= 1
+    }
+    let nextIndex = index + 1
+    while (
+      nextIndex < elevations.length &&
+      !Number.isFinite(elevations[nextIndex])
+    ) {
+      nextIndex += 1
+    }
+
+    if (previousIndex >= 0 && nextIndex < elevations.length) {
+      const distanceSpan = distances[nextIndex] - distances[previousIndex]
+      const ratio =
+        distanceSpan > 0
+          ? (distances[index] - distances[previousIndex]) / distanceSpan
+          : (index - previousIndex) / (nextIndex - previousIndex)
+      elevations[index] =
+        elevations[previousIndex] +
+        (elevations[nextIndex] - elevations[previousIndex]) * ratio
+    } else if (previousIndex >= 0) {
+      elevations[index] = elevations[previousIndex]
+    } else if (nextIndex < elevations.length) {
+      elevations[index] = elevations[nextIndex]
+    }
+  })
+
+  if (elevations.some((elevation) => !Number.isFinite(elevation))) {
+    throw new Error('Les altitudes du parcours ne sont pas disponibles.')
+  }
+
+  return routeCoordinates.map(([longitude, latitude], index) => [
+    longitude,
+    latitude,
+    elevations[index],
+  ])
+}
+
 function getDrawingPointIndex(map, point) {
   const feature = map.queryRenderedFeatures(point, {
     layers: [DRAWING_POINTS_LAYER_ID],
@@ -108,8 +223,73 @@ function getDrawingPointIndex(map, point) {
   return Number.isInteger(index) ? index : null
 }
 
-function getDrawingSegmentIndex(map, point, points) {
-  if (points.length < 2) return null
+function getRouteWaypointIndices(waypoints, routePoints) {
+  const indices = []
+  let searchFrom = 0
+
+  waypoints.forEach((waypoint, waypointIndex) => {
+    const lastAvailableIndex =
+      routePoints.length - (waypoints.length - waypointIndex)
+    const lastIndex = Math.min(
+      routePoints.length - 1,
+      Math.max(searchFrom, lastAvailableIndex),
+    )
+    let closestIndex = searchFrom
+    let closestDistance = Number.POSITIVE_INFINITY
+
+    for (let index = searchFrom; index <= lastIndex; index += 1) {
+      const distance = getCoordinateDistance(waypoint, routePoints[index])
+      if (distance < closestDistance) {
+        closestIndex = index
+        closestDistance = distance
+      }
+    }
+
+    indices.push(closestIndex)
+    searchFrom = Math.min(closestIndex + 1, routePoints.length - 1)
+  })
+
+  return indices
+}
+
+function getRouteLegMidpoint(routePoints, waypointIndices, legIndex) {
+  const startIndex = waypointIndices[legIndex]
+  const endIndex = waypointIndices[legIndex + 1]
+  if (!Number.isInteger(startIndex) || !Number.isInteger(endIndex)) return null
+  if (startIndex >= endIndex) return null
+
+  let totalDistance = 0
+  for (let index = startIndex + 1; index <= endIndex; index += 1) {
+    totalDistance += getCoordinateDistance(
+      routePoints[index - 1],
+      routePoints[index],
+    )
+  }
+
+  const midpointDistance = totalDistance / 2
+  let traversedDistance = 0
+  for (let index = startIndex + 1; index <= endIndex; index += 1) {
+    const start = routePoints[index - 1]
+    const end = routePoints[index]
+    const segmentDistance = getCoordinateDistance(start, end)
+    if (traversedDistance + segmentDistance >= midpointDistance) {
+      const ratio =
+        segmentDistance > 0
+          ? (midpointDistance - traversedDistance) / segmentDistance
+          : 0
+      return [
+        start[0] + (end[0] - start[0]) * ratio,
+        start[1] + (end[1] - start[1]) * ratio,
+      ]
+    }
+    traversedDistance += segmentDistance
+  }
+
+  return [routePoints[endIndex][0], routePoints[endIndex][1]]
+}
+
+function getDrawingSegmentIndex(map, point, waypoints, routePoints) {
+  if (waypoints.length < 2 || routePoints.length < 2) return null
 
   const tolerance = DRAWING_LINE_HIT_TOLERANCE
   const lineFeatures = map.queryRenderedFeatures(
@@ -121,12 +301,15 @@ function getDrawingSegmentIndex(map, point, points) {
   )
   if (lineFeatures.length === 0) return null
 
-  let closestSegmentIndex = null
+  let closestRouteSegmentIndex = null
   let closestDistanceSquared = Number.POSITIVE_INFINITY
 
-  for (let index = 0; index < points.length - 1; index += 1) {
-    const start = map.project([points[index][0], points[index][1]])
-    const end = map.project([points[index + 1][0], points[index + 1][1]])
+  for (let index = 0; index < routePoints.length - 1; index += 1) {
+    const start = map.project([routePoints[index][0], routePoints[index][1]])
+    const end = map.project([
+      routePoints[index + 1][0],
+      routePoints[index + 1][1],
+    ])
     const segmentX = end.x - start.x
     const segmentY = end.y - start.y
     const segmentLengthSquared = segmentX ** 2 + segmentY ** 2
@@ -148,11 +331,17 @@ function getDrawingSegmentIndex(map, point, points) {
 
     if (distanceSquared < closestDistanceSquared) {
       closestDistanceSquared = distanceSquared
-      closestSegmentIndex = index
+      closestRouteSegmentIndex = index
     }
   }
 
-  return closestSegmentIndex
+  const waypointIndices = getRouteWaypointIndices(waypoints, routePoints)
+  const legIndex = waypointIndices.findIndex(
+    (startIndex, index) =>
+      closestRouteSegmentIndex >= startIndex &&
+      closestRouteSegmentIndex < waypointIndices[index + 1],
+  )
+  return legIndex >= 0 ? legIndex : null
 }
 
 function createFlagImage(endpoint) {
@@ -266,11 +455,16 @@ export default function Map({
   hoveredPoint,
   isDrawingPath,
   drawingPoints,
+  drawingRoute,
+  drawingRouteCommand,
   onDrawingPoint,
   onInsertDrawingPoint,
   onStartMovingDrawingPoint,
   onMoveDrawingPoint,
+  onFinishMovingDrawingPoint,
   onDrawingError,
+  onDrawingRouteChange,
+  onRouteLoadingChange,
 }) {
   const containerRef = useRef(null)
   const mapRef = useRef(null)
@@ -284,10 +478,15 @@ export default function Map({
   const selectedTrackRef = useRef(selectedTrack)
   const isDrawingPathRef = useRef(isDrawingPath)
   const drawingPointsRef = useRef(drawingPoints)
+  const drawingRouteRef = useRef(drawingRoute)
+  const onDrawingRouteChangeRef = useRef(onDrawingRouteChange)
+  const onRouteLoadingChangeRef = useRef(onRouteLoadingChange)
+  const routeCalculationIdRef = useRef(0)
   const onDrawingPointRef = useRef(onDrawingPoint)
   const onInsertDrawingPointRef = useRef(onInsertDrawingPoint)
   const onStartMovingDrawingPointRef = useRef(onStartMovingDrawingPoint)
   const onMoveDrawingPointRef = useRef(onMoveDrawingPoint)
+  const onFinishMovingDrawingPointRef = useRef(onFinishMovingDrawingPoint)
   const onDrawingErrorRef = useRef(onDrawingError)
   const draggingPointIndexRef = useRef(null)
   const pointPointerDownRef = useRef(null)
@@ -304,10 +503,14 @@ export default function Map({
   selectedTrackRef.current = selectedTrack
   isDrawingPathRef.current = isDrawingPath
   drawingPointsRef.current = drawingPoints
+  drawingRouteRef.current = drawingRoute
+  onDrawingRouteChangeRef.current = onDrawingRouteChange
+  onRouteLoadingChangeRef.current = onRouteLoadingChange
   onDrawingPointRef.current = onDrawingPoint
   onInsertDrawingPointRef.current = onInsertDrawingPoint
   onStartMovingDrawingPointRef.current = onStartMovingDrawingPoint
   onMoveDrawingPointRef.current = onMoveDrawingPoint
+  onFinishMovingDrawingPointRef.current = onFinishMovingDrawingPoint
   onDrawingErrorRef.current = onDrawingError
 
   const applyTerrain = useCallback((enabled) => {
@@ -409,6 +612,7 @@ export default function Map({
       map,
       event.point,
       drawingPointsRef.current,
+      drawingRouteRef.current,
     )
     const pendingClick = pendingLineClickRef.current
     if (pendingClick) {
@@ -423,17 +627,16 @@ export default function Map({
       window.clearTimeout(pendingClick.timer)
       pendingLineClickRef.current = null
       if (isDoubleClick) {
-        const firstPoint = drawingPointsRef.current[segmentIndex]
-        const secondPoint = drawingPointsRef.current[segmentIndex + 1]
-        if (firstPoint && secondPoint) {
-          addPointAtLocation(
-            [
-              (firstPoint[0] + secondPoint[0]) / 2,
-              (firstPoint[1] + secondPoint[1]) / 2,
-            ],
-            segmentIndex,
-          )
-        }
+        const waypointIndices = getRouteWaypointIndices(
+          drawingPointsRef.current,
+          drawingRouteRef.current,
+        )
+        const midpoint = getRouteLegMidpoint(
+          drawingRouteRef.current,
+          waypointIndices,
+          segmentIndex,
+        )
+        if (midpoint) addPointAtLocation(midpoint, segmentIndex)
         return
       }
 
@@ -550,6 +753,7 @@ export default function Map({
     const map = mapRef.current
     if (!map || draggingPointIndexRef.current === null) return
 
+    const wasMoved = pointPointerDownRef.current?.movementStarted ?? false
     draggingPointIndexRef.current = null
     if (pointPointerDownRef.current) {
       suppressPointClickRef.current = {
@@ -570,6 +774,7 @@ export default function Map({
       : isDrawingPathRef.current
         ? 'crosshair'
         : ''
+    if (wasMoved) onFinishMovingDrawingPointRef.current?.()
   }, [])
 
   useEffect(() => {
@@ -701,7 +906,7 @@ export default function Map({
       })
       map.addSource(DRAWING_LINE_SOURCE_ID, {
         type: 'geojson',
-        data: getDrawingFeatureCollections([], false).line,
+        data: getDrawingFeatureCollections([], [], false).line,
       })
       map.addLayer({
         id: DRAWING_LINE_LAYER_ID,
@@ -719,7 +924,7 @@ export default function Map({
       })
       map.addSource(DRAWING_POINTS_SOURCE_ID, {
         type: 'geojson',
-        data: getDrawingFeatureCollections([], false).waypoints,
+        data: getDrawingFeatureCollections([], [], false).waypoints,
       })
       map.addLayer({
         id: DRAWING_POINTS_LAYER_ID,
@@ -734,7 +939,7 @@ export default function Map({
       })
       map.addSource(DRAWING_START_SOURCE_ID, {
         type: 'geojson',
-        data: getDrawingFeatureCollections([], false).start,
+        data: getDrawingFeatureCollections([], [], false).start,
       })
       map.addLayer({
         id: DRAWING_START_LAYER_ID,
@@ -853,6 +1058,7 @@ export default function Map({
 
     const featureCollections = getDrawingFeatureCollections(
       drawingPoints,
+      drawingRoute,
       isDrawingPath,
     )
     map.getSource(DRAWING_LINE_SOURCE_ID)?.setData(featureCollections.line)
@@ -860,7 +1066,100 @@ export default function Map({
       featureCollections.waypoints,
     )
     map.getSource(DRAWING_START_SOURCE_ID)?.setData(featureCollections.start)
-  }, [drawingPoints, isDrawingPath, isMapReady])
+  }, [drawingPoints, drawingRoute, isDrawingPath, isMapReady])
+
+  useEffect(() => {
+    const calculationId = ++routeCalculationIdRef.current
+    if (!isMapReady) return
+
+    if (!isDrawingPath || !drawingRouteCommand.shouldRoute) {
+      onRouteLoadingChangeRef.current?.(false)
+      return
+    }
+
+    const currentPoints = drawingPointsRef.current
+    if (currentPoints.length < 2) {
+      onDrawingRouteChangeRef.current?.(currentPoints)
+      onDrawingErrorRef.current?.('')
+      onRouteLoadingChangeRef.current?.(false)
+      return
+    }
+
+    const controller = new AbortController()
+    onRouteLoadingChangeRef.current?.(true)
+    const debounceTimer = window.setTimeout(async () => {
+      if (calculationId !== routeCalculationIdRef.current) return
+      onDrawingRouteChangeRef.current?.([])
+      onDrawingErrorRef.current?.('')
+      const timeout = window.setTimeout(
+        () =>
+          controller.abort(
+            new DOMException('The route calculation timed out.', 'TimeoutError'),
+          ),
+        DRAWING_ROUTE_TIMEOUT_MS,
+      )
+
+      try {
+        const routeCoordinates = await calculateWalkingRoute(
+          currentPoints,
+          controller.signal,
+        )
+        if (
+          controller.signal.aborted ||
+          calculationId !== routeCalculationIdRef.current
+        ) {
+          return
+        }
+
+        const map = mapRef.current
+        if (!map) throw new Error('La carte n’est pas disponible.')
+        const exaggeration = is3dEnabledRef.current
+          ? currentExaggerationRef.current
+          : 1
+        const elevatedRoute = getDrawingRouteWithElevations(
+          map,
+          routeCoordinates,
+          currentPoints,
+          exaggeration,
+        )
+        onDrawingRouteChangeRef.current?.(elevatedRoute)
+      } catch (error) {
+        if (calculationId !== routeCalculationIdRef.current) return
+        if (
+          controller.signal.aborted &&
+          controller.signal.reason?.name !== 'TimeoutError'
+        ) {
+          return
+        }
+
+        onDrawingRouteChangeRef.current?.([])
+        onDrawingErrorRef.current?.(
+          controller.signal.reason?.name === 'TimeoutError'
+            ? 'Le calcul de l’itinéraire a expiré. Modifiez le parcours pour réessayer.'
+            : `Impossible de calculer l’itinéraire pédestre. ${
+                error instanceof Error
+                  ? error.message
+                  : 'Une erreur inconnue est survenue.'
+              }`,
+        )
+      } finally {
+        window.clearTimeout(timeout)
+        if (calculationId === routeCalculationIdRef.current) {
+          onRouteLoadingChangeRef.current?.(false)
+        }
+      }
+    }, DRAWING_ROUTE_DEBOUNCE_MS)
+
+    return () => {
+      window.clearTimeout(debounceTimer)
+      controller.abort()
+    }
+  }, [
+    drawingRouteCommand.id,
+    drawingRouteCommand.shouldRoute,
+    isDrawingPath,
+    isMapReady,
+  ])
 
   useEffect(() => {
     const map = mapRef.current

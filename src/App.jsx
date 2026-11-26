@@ -57,7 +57,7 @@ function getTrackColor(index) {
     .join('')}`
 }
 
-function createDrawingTrack(points) {
+function createDrawingTrack(routePoints) {
   return {
     fileId: 'drawing-preview',
     fileName: 'Nouveau parcours.geojson',
@@ -71,7 +71,7 @@ function createDrawingTrack(points) {
           properties: {},
           geometry: {
             type: 'LineString',
-            coordinates: points,
+            coordinates: routePoints,
           },
         },
       ],
@@ -632,7 +632,14 @@ export default function App() {
   const [hoveredPoint, setHoveredPoint] = useState(null)
   const [isDrawingPath, setIsDrawingPath] = useState(false)
   const [drawingPoints, setDrawingPoints] = useState([])
+  const [drawingRoute, setDrawingRoute] = useState([])
+  const [drawingRouteCommand, setDrawingRouteCommand] = useState({
+    id: 0,
+    shouldRoute: false,
+  })
+  const [isRouteLoading, setIsRouteLoading] = useState(false)
   const drawingPointsRef = useRef(drawingPoints)
+  const drawingRouteRef = useRef(drawingRoute)
   const discardDrawingDialogRef = useRef(null)
   const [isDiscardDrawingDialogOpen, setIsDiscardDrawingDialogOpen] =
     useState(false)
@@ -640,6 +647,12 @@ export default function App() {
   const [redoDrawingSnapshots, setRedoDrawingSnapshots] = useState([])
   const [drawingError, setDrawingError] = useState('')
   drawingPointsRef.current = drawingPoints
+  drawingRouteRef.current = drawingRoute
+
+  const updateDrawingRoute = (route) => {
+    drawingRouteRef.current = route
+    setDrawingRoute(route)
+  }
 
   useEffect(() => {
     const dialog = discardDrawingDialogRef.current
@@ -652,8 +665,8 @@ export default function App() {
     (track) => track.fileId === activeProfileFileId,
   )
   const drawingTrack = useMemo(
-    () => createDrawingTrack(drawingPoints),
-    [drawingPoints],
+    () => createDrawingTrack(drawingRoute),
+    [drawingRoute],
   )
   const profileTrack = isDrawingPath ? drawingTrack : activeProfileTrack
 
@@ -713,7 +726,13 @@ export default function App() {
     setHoveredPoint(null)
     setIsDrawingPath(false)
     setDrawingPoints([])
+    updateDrawingRoute([])
+    setIsRouteLoading(false)
     drawingPointsRef.current = []
+    setDrawingRouteCommand((command) => ({
+      id: command.id + 1,
+      shouldRoute: false,
+    }))
     setUndoDrawingSnapshots([])
     setRedoDrawingSnapshots([])
     setDrawingError('')
@@ -730,7 +749,12 @@ export default function App() {
     setHoveredPoint(null)
     setActiveControl(null)
     setDrawingPoints([])
+    updateDrawingRoute([])
     drawingPointsRef.current = []
+    setDrawingRouteCommand((command) => ({
+      id: command.id + 1,
+      shouldRoute: false,
+    }))
     setUndoDrawingSnapshots([])
     setRedoDrawingSnapshots([])
     setDrawingError('')
@@ -741,7 +765,13 @@ export default function App() {
     setIsDiscardDrawingDialogOpen(false)
     setIsDrawingPath(false)
     setDrawingPoints([])
+    updateDrawingRoute([])
+    setIsRouteLoading(false)
     drawingPointsRef.current = []
+    setDrawingRouteCommand((command) => ({
+      id: command.id + 1,
+      shouldRoute: false,
+    }))
     setUndoDrawingSnapshots([])
     setRedoDrawingSnapshots([])
     setDrawingError('')
@@ -762,12 +792,23 @@ export default function App() {
     setHoveredPoint(null)
   }
 
-  const commitDrawingPoints = (nextPoints) => {
-    const previousPoints = drawingPointsRef.current
-    setUndoDrawingSnapshots((snapshots) => [...snapshots, previousPoints])
+  const commitDrawingPoints = (nextPoints, shouldRoute = true) => {
+    const previousSnapshot = {
+      points: drawingPointsRef.current,
+      route: drawingRouteRef.current,
+    }
+    setUndoDrawingSnapshots((snapshots) => [
+      ...snapshots,
+      previousSnapshot,
+    ])
     setRedoDrawingSnapshots([])
     drawingPointsRef.current = nextPoints
     setDrawingPoints(nextPoints)
+    if (shouldRoute) updateDrawingRoute([])
+    setDrawingRouteCommand((command) => ({
+      id: command.id + 1,
+      shouldRoute,
+    }))
     setDrawingError('')
   }
 
@@ -781,12 +822,18 @@ export default function App() {
 
     const nextPoints = [...currentPoints]
     nextPoints.splice(index, 0, coordinates)
-    commitDrawingPoints(nextPoints)
+    commitDrawingPoints(nextPoints, false)
   }
 
   const startMovingDrawingPoint = () => {
-    const previousPoints = drawingPointsRef.current
-    setUndoDrawingSnapshots((snapshots) => [...snapshots, previousPoints])
+    const previousSnapshot = {
+      points: drawingPointsRef.current,
+      route: drawingRouteRef.current,
+    }
+    setUndoDrawingSnapshots((snapshots) => [
+      ...snapshots,
+      previousSnapshot,
+    ])
     setRedoDrawingSnapshots([])
   }
 
@@ -802,32 +849,58 @@ export default function App() {
     setDrawingError('')
   }
 
+  const finishMovingDrawingPoint = () => {
+    updateDrawingRoute([])
+    setDrawingRouteCommand((command) => ({
+      id: command.id + 1,
+      shouldRoute: true,
+    }))
+  }
+
   const undoDrawingChange = () => {
     if (undoDrawingSnapshots.length === 0) return
 
-    const previousPoints = undoDrawingSnapshots.at(-1)
-    const currentPoints = drawingPointsRef.current
+    const previousSnapshot = undoDrawingSnapshots.at(-1)
+    const currentSnapshot = {
+      points: drawingPointsRef.current,
+      route: drawingRouteRef.current,
+    }
     setRedoDrawingSnapshots((snapshots) => [
       ...snapshots,
-      currentPoints,
+      currentSnapshot,
     ])
     setUndoDrawingSnapshots((snapshots) => snapshots.slice(0, -1))
-    drawingPointsRef.current = previousPoints
-    setDrawingPoints(previousPoints)
+    drawingPointsRef.current = previousSnapshot.points
+    setDrawingPoints(previousSnapshot.points)
+    updateDrawingRoute(previousSnapshot.route)
+    setIsRouteLoading(false)
+    setDrawingRouteCommand((command) => ({
+      id: command.id + 1,
+      shouldRoute: false,
+    }))
   }
 
   const redoDrawingChange = () => {
     if (redoDrawingSnapshots.length === 0) return
 
-    const nextPoints = redoDrawingSnapshots.at(-1)
-    const currentPoints = drawingPointsRef.current
+    const nextSnapshot = redoDrawingSnapshots.at(-1)
+    const currentSnapshot = {
+      points: drawingPointsRef.current,
+      route: drawingRouteRef.current,
+    }
     setUndoDrawingSnapshots((snapshots) => [
       ...snapshots,
-      currentPoints,
+      currentSnapshot,
     ])
     setRedoDrawingSnapshots((snapshots) => snapshots.slice(0, -1))
-    drawingPointsRef.current = nextPoints
-    setDrawingPoints(nextPoints)
+    drawingPointsRef.current = nextSnapshot.points
+    setDrawingPoints(nextSnapshot.points)
+    updateDrawingRoute(nextSnapshot.route)
+    setIsRouteLoading(false)
+    setDrawingRouteCommand((command) => ({
+      id: command.id + 1,
+      shouldRoute: false,
+    }))
   }
 
   return (
@@ -848,11 +921,16 @@ export default function App() {
           hoveredPoint={hoveredPoint}
           isDrawingPath={isDrawingPath}
           drawingPoints={drawingPoints}
+          drawingRoute={drawingRoute}
+          drawingRouteCommand={drawingRouteCommand}
           onDrawingPoint={addDrawingPoint}
           onInsertDrawingPoint={insertDrawingPoint}
           onStartMovingDrawingPoint={startMovingDrawingPoint}
           onMoveDrawingPoint={moveDrawingPoint}
+          onFinishMovingDrawingPoint={finishMovingDrawingPoint}
           onDrawingError={setDrawingError}
+          onDrawingRouteChange={updateDrawingRoute}
+          onRouteLoadingChange={setIsRouteLoading}
         />
         <AccountMenu
           theme={theme}
@@ -985,6 +1063,18 @@ export default function App() {
           onActivate={setActiveControl}
           onDeactivate={deactivateControl}
         />
+        {isRouteLoading && (
+          <div
+            className="drawing-route-loading"
+            role="status"
+            aria-live="polite"
+          >
+            <div className="drawing-route-loading-card">
+              <span className="drawing-route-spinner" aria-hidden="true" />
+              <span>Calcul de l’itinéraire pédestre…</span>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   )
