@@ -107,6 +107,7 @@ function LayerSwitcher({
   onToggleOverlay,
 }) {
   const triggerRef = useRef(null)
+  const containerRef = useRef(null)
   const [isPinnedOpen, setIsPinnedOpen] = useState(false)
   const [activeTab, setActiveTab] = useState('base')
   const isOpen = isPinnedOpen
@@ -115,15 +116,30 @@ function LayerSwitcher({
     setIsPinnedOpen(false)
   }
 
+  useEffect(() => {
+    if (!isOpen) return undefined
+
+    const closeOnOutsidePointer = (event) => {
+      if (!containerRef.current?.contains(event.target)) closeMenu()
+    }
+    const closeOnEscape = (event) => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      closeMenu()
+      triggerRef.current?.focus()
+    }
+    document.addEventListener('pointerdown', closeOnOutsidePointer, true)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsidePointer, true)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [isOpen])
+
   return (
     <div
+      ref={containerRef}
       className={`layer-switcher${isOpen ? ' is-open' : ''}`}
-      onKeyDown={(event) => {
-        if (event.key !== 'Escape' || !isOpen) return
-        event.preventDefault()
-        closeMenu()
-        triggerRef.current?.focus()
-      }}
     >
       <button
         ref={triggerRef}

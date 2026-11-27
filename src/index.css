@@ -2533,10 +2533,6 @@ body {
   color: #a6f4c5;
 }
 
-.app[data-theme='dark'] .elevation-profile-header-action:disabled {
-  cursor: not-allowed;
-}
-
 .app[data-theme='dark'] .elevation-profile-drawing-stats {
   background-color: var(--dark-surface-inset);
 }
@@ -2679,7 +2675,6 @@ body {
   background-color: var(--dark-surface-inset);
   border-color: var(--dark-surface);
   box-shadow: none;
-  cursor: not-allowed;
 }
 
 .file-import-file:hover:not(.is-dragging),
@@ -2709,4 +2704,86 @@ body {
 .app[data-theme='dark'] .file-import-search:hover:not(:focus-within) input,
 .app[data-theme='dark'] .file-import-folder-search:hover:not(:focus-within) input {
   background-color: transparent;
+}
+
+.account-menu-trigger {
+  position: relative;
+}
+
+.account-menu-trigger.is-signed-in::after {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 10px;
+  height: 10px;
+  box-sizing: border-box;
+  border: 2px solid white;
+  border-radius: 50%;
+  background: #12b76a;
+  content: '';
+  animation: account-signed-in-pulse 1.6s ease-out 2;
+}
+
+.account-notice {
+  position: absolute;
+  top: 8px;
+  right: 58px;
+  max-width: min(320px, calc(100vw - 90px));
+  overflow: hidden;
+  padding: 10px 14px;
+  border: 1px solid #a6f4c5;
+  border-radius: 8px;
+  background: #ecfdf3;
+  box-shadow: 0 4px 14px rgba(16, 24, 40, 0.18);
+  color: #027a48;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  animation: account-notice-in 260ms ease-out;
+}
+
+.account-notice.is-signed-out {
+  border-color: #d0d5dd;
+  background: white;
+  color: #344054;
+}
+
+.app[data-theme='dark'] .account-menu-trigger.is-signed-in::after {
+  border-color: var(--dark-surface);
+}
+
+.app[data-theme='dark'] .account-notice {
+  border-color: #3a7657;
+  background-color: #173a2b;
+  color: #a6f4c5;
+}
+
+.app[data-theme='dark'] .account-notice.is-signed-out {
+  border-color: var(--dark-border);
+  background-color: var(--dark-surface);
+  color: white;
+}
+
+@keyframes account-notice-in {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+}
+
+@keyframes account-signed-in-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(18, 183, 106, 0.7);
+  }
+  100% {
+    box-shadow: 0 0 0 10px rgba(18, 183, 106, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .account-notice,
+  .account-menu-trigger.is-signed-in::after {
+    animation: none;
+  }
 }

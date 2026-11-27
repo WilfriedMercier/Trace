@@ -15,6 +15,7 @@ export default function AccountMenu({
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState(null)
 
   useEffect(() => {
     let active = true
@@ -26,7 +27,10 @@ export default function AccountMenu({
       .then(({ user: currentUser }) => {
         if (!active) return
         setUser(currentUser)
-        if (currentUser) onSessionChange(currentUser)
+        if (currentUser) {
+          onSessionChange(currentUser)
+          setNotice({ id: Date.now(), text: `Connecté : ${currentUser.email}` })
+        }
       })
       .catch(() => {
         if (active) setError('Service de connexion indisponible.')
@@ -40,6 +44,13 @@ export default function AccountMenu({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  useEffect(() => {
+    if (!notice) return undefined
+
+    const timer = setTimeout(() => setNotice(null), 4000)
+    return () => clearTimeout(timer)
+  }, [notice])
 
   useEffect(() => {
     if (!isOpen) return undefined
@@ -84,6 +95,7 @@ export default function AccountMenu({
 
       setUser(result.user)
       onSessionChange(result.user)
+      setNotice({ id: Date.now(), text: `Connecté : ${result.user.email}` })
       setEmail('')
       setPassword('')
       setIsLoginOpen(false)
@@ -108,6 +120,7 @@ export default function AccountMenu({
       if (!response.ok) throw new Error('Déconnexion impossible.')
       setUser(null)
       onSessionChange(null)
+      setNotice({ id: Date.now(), text: 'Déconnecté' })
       setIsOpen(false)
     } catch (logoutError) {
       setError(
@@ -128,7 +141,7 @@ export default function AccountMenu({
     >
       <button
         type="button"
-        className="account-menu-trigger"
+        className={`account-menu-trigger${user ? ' is-signed-in' : ''}`}
         aria-label="Ouvrir le menu du compte"
         aria-expanded={isOpen}
         aria-controls="account-menu-panel"
@@ -147,6 +160,15 @@ export default function AccountMenu({
           <path d="M4 6h16M4 12h16M4 18h16" />
         </svg>
       </button>
+      {notice && (
+        <div
+          key={notice.id}
+          className={`account-notice${user ? '' : ' is-signed-out'}`}
+          role="status"
+        >
+          {notice.text}
+        </div>
+      )}
       <div
         id="account-menu-panel"
         className="account-menu-panel"
