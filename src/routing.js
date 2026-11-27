@@ -117,3 +117,39 @@ export async function calculateWalkingRoute(waypoints, signal) {
 
   return route
 }
+
+export function hasRoadLeg(modes, pointCount) {
+  return Array.from({ length: Math.max(0, pointCount - 1) }).some(
+    (_, index) => (modes[index + 1] ?? 'road') !== 'straight',
+  )
+}
+
+// modes[i] is the mode of the leg that ends at waypoint i.
+export async function calculateRoute(waypoints, modes, signal) {
+  if (waypoints.length < 2) {
+    return waypoints.map(([longitude, latitude]) => [longitude, latitude])
+  }
+
+  const route = []
+  let startIndex = 0
+  while (startIndex < waypoints.length - 1) {
+    const mode = modes[startIndex + 1] === 'straight' ? 'straight' : 'road'
+    let endIndex = startIndex + 1
+    while (
+      endIndex < waypoints.length - 1 &&
+      (modes[endIndex + 1] === 'straight' ? 'straight' : 'road') === mode
+    ) {
+      endIndex += 1
+    }
+
+    const run = waypoints.slice(startIndex, endIndex + 1)
+    const segment =
+      mode === 'straight'
+        ? run.map(([longitude, latitude]) => [longitude, latitude])
+        : await calculateWalkingRoute(run, signal)
+    route.push(...segment.slice(route.length === 0 ? 0 : 1))
+    startIndex = endIndex
+  }
+
+  return route
+}

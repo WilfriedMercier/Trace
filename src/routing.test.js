@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { calculateWalkingRoute } from './routing.js'
+import { calculateRoute, calculateWalkingRoute } from './routing.js'
 
 test('calculates a rate-limited walking route through all waypoints', async () => {
   const originalFetch = globalThis.fetch
@@ -41,6 +41,32 @@ test('calculates a rate-limited walking route through all waypoints', async () =
     )
     assert.ok(requestTimes[1] - requestTimes[0] >= 390)
     assert.deepEqual(route, [waypoints[0], waypoints[16], waypoints[17]])
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('draws straight legs without calling the routing service', async () => {
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = () => {
+    throw new Error('The routing service must not be called.')
+  }
+
+  try {
+    const route = await calculateRoute(
+      [
+        [1, 1],
+        [2, 2],
+        [3, 3],
+      ],
+      [undefined, 'straight', 'straight'],
+      new AbortController().signal,
+    )
+    assert.deepEqual(route, [
+      [1, 1],
+      [2, 2],
+      [3, 3],
+    ])
   } finally {
     globalThis.fetch = originalFetch
   }

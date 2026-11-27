@@ -681,6 +681,9 @@ export default function App() {
     shouldRoute: false,
   })
   const [isRouteLoading, setIsRouteLoading] = useState(false)
+  const [drawingMode, setDrawingMode] = useState('road')
+  const [drawingModes, setDrawingModes] = useState([])
+  const drawingModesRef = useRef(drawingModes)
   const drawingPointsRef = useRef(drawingPoints)
   const drawingRouteRef = useRef(drawingRoute)
   const discardDrawingDialogRef = useRef(null)
@@ -1025,6 +1028,7 @@ export default function App() {
     const previousSnapshot = {
       points: drawingPointsRef.current,
       route: drawingRouteRef.current,
+      modes: drawingModesRef.current,
     }
     setUndoDrawingSnapshots((snapshots) => [
       ...snapshots,
@@ -1041,8 +1045,18 @@ export default function App() {
     setDrawingError('')
   }
 
+  const updateDrawingModes = (modes) => {
+    drawingModesRef.current = modes
+    setDrawingModes(modes)
+  }
+
   const addDrawingPoint = (coordinates) => {
+    const nextModes = [
+      ...drawingModesRef.current.slice(0, drawingPointsRef.current.length),
+      drawingMode,
+    ]
     commitDrawingPoints([...drawingPointsRef.current, coordinates])
+    updateDrawingModes(nextModes)
   }
 
   const insertDrawingPoint = (index, coordinates) => {
@@ -1051,13 +1065,17 @@ export default function App() {
 
     const nextPoints = [...currentPoints]
     nextPoints.splice(index, 0, coordinates)
+    const nextModes = drawingModesRef.current.slice(0, currentPoints.length)
+    nextModes.splice(index, 0, nextModes[index] ?? drawingMode)
     commitDrawingPoints(nextPoints, false)
+    updateDrawingModes(nextModes)
   }
 
   const startMovingDrawingPoint = () => {
     const previousSnapshot = {
       points: drawingPointsRef.current,
       route: drawingRouteRef.current,
+      modes: drawingModesRef.current,
     }
     setUndoDrawingSnapshots((snapshots) => [
       ...snapshots,
@@ -1093,6 +1111,7 @@ export default function App() {
     const currentSnapshot = {
       points: drawingPointsRef.current,
       route: drawingRouteRef.current,
+      modes: drawingModesRef.current,
     }
     setRedoDrawingSnapshots((snapshots) => [
       ...snapshots,
@@ -1100,6 +1119,7 @@ export default function App() {
     ])
     setUndoDrawingSnapshots((snapshots) => snapshots.slice(0, -1))
     drawingPointsRef.current = previousSnapshot.points
+    updateDrawingModes(previousSnapshot.modes)
     setDrawingPoints(previousSnapshot.points)
     updateDrawingRoute(previousSnapshot.route)
     setIsRouteLoading(false)
@@ -1116,6 +1136,7 @@ export default function App() {
     const currentSnapshot = {
       points: drawingPointsRef.current,
       route: drawingRouteRef.current,
+      modes: drawingModesRef.current,
     }
     setUndoDrawingSnapshots((snapshots) => [
       ...snapshots,
@@ -1123,6 +1144,7 @@ export default function App() {
     ])
     setRedoDrawingSnapshots((snapshots) => snapshots.slice(0, -1))
     drawingPointsRef.current = nextSnapshot.points
+    updateDrawingModes(nextSnapshot.modes)
     setDrawingPoints(nextSnapshot.points)
     updateDrawingRoute(nextSnapshot.route)
     setIsRouteLoading(false)
@@ -1152,6 +1174,7 @@ export default function App() {
           drawingPoints={drawingPoints}
           drawingRoute={drawingRoute}
           drawingRouteCommand={drawingRouteCommand}
+          drawingModes={drawingModes}
           onDrawingPoint={addDrawingPoint}
           onInsertDrawingPoint={insertDrawingPoint}
           onStartMovingDrawingPoint={startMovingDrawingPoint}
@@ -1231,6 +1254,8 @@ export default function App() {
             canUndoDrawingChange={undoDrawingSnapshots.length > 0}
             canRedoDrawingChange={redoDrawingSnapshots.length > 0}
             drawingError={drawingError}
+            drawingMode={drawingMode}
+            onChangeDrawingMode={setDrawingMode}
             onUndoDrawingChange={undoDrawingChange}
             onRedoDrawingChange={redoDrawingChange}
             onSaveDrawing={openSaveDrawingModal}

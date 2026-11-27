@@ -12,7 +12,7 @@ import {
   terrainSource,
   TERRAIN_SOURCE_ID,
 } from './layers.js'
-import { calculateWalkingRoute } from './routing.js'
+import { calculateRoute, hasRoadLeg } from './routing.js'
 
 const FRANCE_CENTER = [2.453485, 46.603354]
 const FRANCE_ZOOM = 6
@@ -457,6 +457,7 @@ export default function Map({
   drawingPoints,
   drawingRoute,
   drawingRouteCommand,
+  drawingModes = [],
   onDrawingPoint,
   onInsertDrawingPoint,
   onStartMovingDrawingPoint,
@@ -482,6 +483,7 @@ export default function Map({
   const onDrawingRouteChangeRef = useRef(onDrawingRouteChange)
   const onRouteLoadingChangeRef = useRef(onRouteLoadingChange)
   const routeCalculationIdRef = useRef(0)
+  const drawingModesRef = useRef(drawingModes)
   const onDrawingPointRef = useRef(onDrawingPoint)
   const onInsertDrawingPointRef = useRef(onInsertDrawingPoint)
   const onStartMovingDrawingPointRef = useRef(onStartMovingDrawingPoint)
@@ -502,6 +504,7 @@ export default function Map({
   tracksRef.current = tracks
   selectedTrackRef.current = selectedTrack
   isDrawingPathRef.current = isDrawingPath
+  drawingModesRef.current = drawingModes
   drawingPointsRef.current = drawingPoints
   drawingRouteRef.current = drawingRoute
   onDrawingRouteChangeRef.current = onDrawingRouteChange
@@ -1085,6 +1088,40 @@ export default function Map({
       return
     }
 
+    if (!hasRoadLeg(drawingModesRef.current, currentPoints.length)) {
+      onDrawingErrorRef.current?.('')
+      onRouteLoadingChangeRef.current?.(false)
+      try {
+        const map = mapRef.current
+        if (!map) throw new Error('La carte n’est pas disponible.')
+        const exaggeration = is3dEnabledRef.current
+          ? currentExaggerationRef.current
+          : 1
+        onDrawingRouteChangeRef.current?.(
+          getDrawingRouteWithElevations(
+            map,
+            currentPoints.map(([longitude, latitude, elevation]) => [
+              longitude,
+              latitude,
+              elevation,
+            ]),
+            currentPoints,
+            exaggeration,
+          ),
+        )
+      } catch (error) {
+        onDrawingRouteChangeRef.current?.([])
+        onDrawingErrorRef.current?.(
+          `Impossible de tracer la ligne droite. ${
+            error instanceof Error
+              ? error.message
+              : 'Une erreur inconnue est survenue.'
+          }`,
+        )
+      }
+      return
+    }
+
     const controller = new AbortController()
     onRouteLoadingChangeRef.current?.(true)
     const debounceTimer = window.setTimeout(async () => {
@@ -1100,8 +1137,9 @@ export default function Map({
       )
 
       try {
-        const routeCoordinates = await calculateWalkingRoute(
+        const routeCoordinates = await calculateRoute(
           currentPoints,
+          drawingModesRef.current,
           controller.signal,
         )
         if (

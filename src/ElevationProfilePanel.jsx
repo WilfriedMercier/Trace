@@ -67,6 +67,8 @@ export default function ElevationProfilePanel({
   canRedoDrawingChange = false,
   canSaveDrawing = false,
   drawingError = '',
+  drawingMode = 'road',
+  onChangeDrawingMode,
   onUndoDrawingChange,
   onRedoDrawingChange,
   onSaveDrawing,
@@ -274,6 +276,57 @@ export default function ElevationProfilePanel({
           )}
         </div>
         <div className="elevation-profile-header-actions">
+          {isDrawingPath && (
+            <button
+              type="button"
+              role="switch"
+              className="elevation-profile-mode"
+              aria-checked={drawingMode === 'straight'}
+              aria-label="Tracé en ligne droite"
+              title={
+                drawingMode === 'straight'
+                  ? 'Ligne droite (cliquer pour suivre les routes)'
+                  : 'Suit les routes (cliquer pour tracer en ligne droite)'
+              }
+              onClick={() =>
+                onChangeDrawingMode?.(
+                  drawingMode === 'straight' ? 'road' : 'straight',
+                )
+              }
+            >
+              <span className="elevation-profile-mode-thumb" aria-hidden="true" />
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                width="16"
+                height="16"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <circle cx="5" cy="19" r="2" />
+                <circle cx="19" cy="5" r="2" />
+                <path d="M7 19h6a3 3 0 0 0 0-6h-2a3 3 0 0 1 0-6h6" />
+              </svg>
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                width="16"
+                height="16"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <circle cx="5" cy="19" r="2" />
+                <circle cx="19" cy="5" r="2" />
+                <path d="m6.5 17.5 11-11" />
+              </svg>
+            </button>
+          )}
           {isDrawingPath && (
             <>
               <button

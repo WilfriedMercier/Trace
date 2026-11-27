@@ -2824,3 +2824,73 @@ body {
 .app[data-theme='dark'] .file-import-folder button:not(:disabled):not(.file-import-folder-delete):hover {
   background-color: var(--dark-border);
 }
+
+.elevation-profile-mode {
+  position: relative;
+  display: inline-grid;
+  width: 68px;
+  height: 32px;
+  flex: 0 0 68px;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  justify-items: center;
+  margin-right: 4px;
+  padding: 0;
+  border: 1px solid #d0d5dd;
+  border-radius: 16px;
+  background: white;
+  color: #475467;
+  cursor: pointer;
+}
+
+.elevation-profile-mode:hover {
+  background: #f2f4f7;
+}
+
+.elevation-profile-mode:focus-visible {
+  outline: 2px solid #0b57d0;
+  outline-offset: 2px;
+}
+
+.elevation-profile-mode-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 30px;
+  height: 26px;
+  border-radius: 13px;
+  background: #0b57d0;
+  transition: transform 160ms ease;
+}
+
+.elevation-profile-mode[aria-checked='true'] .elevation-profile-mode-thumb {
+  transform: translateX(32px);
+}
+
+.elevation-profile-mode svg {
+  position: relative;
+}
+
+.elevation-profile-mode[aria-checked='false'] svg:first-of-type,
+.elevation-profile-mode[aria-checked='true'] svg:last-of-type {
+  color: white;
+}
+
+.app[data-theme='dark'] .elevation-profile-mode {
+  border-color: var(--dark-border);
+  background-color: var(--dark-surface);
+}
+
+.app[data-theme='dark'] .elevation-profile-mode:hover {
+  background-color: var(--dark-hover);
+}
+
+.app[data-theme='dark'] .elevation-profile-mode-thumb {
+  background-color: #0b57d0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .elevation-profile-mode-thumb {
+    transition: none;
+  }
+}
