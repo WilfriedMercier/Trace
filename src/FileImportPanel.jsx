@@ -86,10 +86,7 @@ function sortFileNames(fileNames, direction, getFileDisplayName) {
     )
     const stableComparison =
       comparison ||
-      FILE_NAME_COLLATOR.compare(
-        getDisplayName(first),
-        getDisplayName(second),
-      )
+      FILE_NAME_COLLATOR.compare(getDisplayName(first), getDisplayName(second))
     return direction === 'asc' ? stableComparison : -stableComparison
   })
 }
@@ -404,6 +401,7 @@ export default function FileImportPanel({
     while (existingNames.has(`dossier ${number}`)) number += 1
     const name = `Dossier ${number}`
     setFolders((currentFolders) => [...currentFolders, { id, name }])
+    setCollapsedFolders((currentFolders) => new Set(currentFolders).add(id))
     onCreateFolder({ id, name })
   }
 
@@ -420,12 +418,18 @@ export default function FileImportPanel({
   }
 
   const requestFolderDeletion = (folderId) => {
-    const folder = folders.find((currentFolder) => currentFolder.id === folderId)
+    const folder = folders.find(
+      (currentFolder) => currentFolder.id === folderId,
+    )
     if (!folder) return
 
     const folderFiles = files.filter(
       (fileName) => folderByFileId[fileName.toLocaleLowerCase()] === folderId,
     )
+    if (folderFiles.length === 0) {
+      deleteFolder({ folderId, files: [] })
+      return
+    }
     setFolderDeletion({
       folderId,
       folderName: folder.name,
@@ -437,9 +441,10 @@ export default function FileImportPanel({
   }
 
   const confirmFolderDeletion = () => {
-    if (!folderDeletion) return
+    if (folderDeletion) deleteFolder(folderDeletion)
+  }
 
-    const { folderId, files: folderFiles } = folderDeletion
+  const deleteFolder = ({ folderId, files: folderFiles }) => {
     onDeleteFolder(folderId)
     const fileIds = new Set(folderFiles.map(({ fileId }) => fileId))
     folderFiles.forEach(({ fileId }) => {
@@ -461,8 +466,9 @@ export default function FileImportPanel({
       })
       return nextFolders
     })
-    setExpandedFiles((currentFiles) =>
-      new Set([...currentFiles].filter((fileId) => !fileIds.has(fileId))),
+    setExpandedFiles(
+      (currentFiles) =>
+        new Set([...currentFiles].filter((fileId) => !fileIds.has(fileId))),
     )
     setCollapsedFolders((currentFolders) => {
       const nextFolders = new Set(currentFolders)
@@ -593,7 +599,8 @@ export default function FileImportPanel({
     const bounds = event.currentTarget.getBoundingClientRect()
     setDropTarget({
       fileName,
-      position: event.clientY < bounds.top + bounds.height / 2 ? 'before' : 'after',
+      position:
+        event.clientY < bounds.top + bounds.height / 2 ? 'before' : 'after',
     })
   }
 
@@ -685,9 +692,7 @@ export default function FileImportPanel({
           )
           if (didReorder) {
             const visibleFileIds = new Set(
-              visibleGroupFiles.map((fileName) =>
-                fileName.toLocaleLowerCase(),
-              ),
+              visibleGroupFiles.map((fileName) => fileName.toLocaleLowerCase()),
             )
             setFiles((currentFiles) => {
               let visibleIndex = 0
@@ -722,7 +727,8 @@ export default function FileImportPanel({
       const bounds = event.currentTarget.getBoundingClientRect()
       setFolderOrderDropTarget({
         folderId,
-        position: event.clientY < bounds.top + bounds.height / 2 ? 'before' : 'after',
+        position:
+          event.clientY < bounds.top + bounds.height / 2 ? 'before' : 'after',
       })
       setFolderDropTargetId(null)
       return
@@ -844,10 +850,7 @@ export default function FileImportPanel({
     )
     const folderMatchesGlobalQuery =
       !normalizedQuery ||
-      fuzzyMatchesName(
-        normalizeSearchText(folder.name),
-        normalizedQuery,
-      )
+      fuzzyMatchesName(normalizeSearchText(folder.name), normalizedQuery)
     const matchingFolderFiles = folderMatchesGlobalQuery
       ? fileNames
       : fileNames.filter(matchesGlobalQuery)
@@ -860,8 +863,7 @@ export default function FileImportPanel({
         folderQuery,
       ),
     )
-    const folderSortDirection =
-      folderSortDirections[folder.id] ?? sortDirection
+    const folderSortDirection = folderSortDirections[folder.id] ?? sortDirection
     const visibleFolderFiles = sortFileNames(
       matchingFolderQueryFiles,
       folderSortDirection,
@@ -913,13 +915,13 @@ export default function FileImportPanel({
         folderFileCount: fileCount,
       },
     ]
-    if (!collapsedFolders.has(folder.id) && fileCount > 0) {
+    if (!collapsedFolders.has(folder.id)) {
       entries.push({
         type: 'folder-controls',
         folder,
         folderFileCount: fileCount,
       })
-      if (folderView.visibleFiles.length === 0) {
+      if (fileCount > 0 && folderView.visibleFiles.length === 0) {
         entries.push({ type: 'folder-no-results', folder })
       }
       folderView.visibleFiles.forEach((fileName) =>
@@ -1040,7 +1042,9 @@ export default function FileImportPanel({
           {(files.length > 0 || folders.length > 0) && (
             <div className="file-import-controls">
               <label className="file-import-search">
-                <span className="sr-only">Rechercher un fichier ou un dossier</span>
+                <span className="sr-only">
+                  Rechercher un fichier ou un dossier
+                </span>
                 <svg
                   aria-hidden="true"
                   viewBox="0 0 24 24"
@@ -1168,71 +1172,67 @@ export default function FileImportPanel({
                           <circle cx="11" cy="16" r="1.2" />
                         </svg>
                       </span>
-                      {folderFileCount > 0 && (
-                        <button
-                          type="button"
-                          className="file-import-folder-toggle"
-                          aria-label={`${isExpanded ? 'Réduire' : 'Développer'} le dossier ${folder.name}`}
-                          aria-expanded={isExpanded}
-                          onClick={() => toggleFolder(folder.id)}
+                      <button
+                        type="button"
+                        className="file-import-folder-toggle"
+                        aria-label={`${isExpanded ? 'Réduire' : 'Développer'} le dossier ${folder.name}`}
+                        aria-expanded={isExpanded}
+                        onClick={() => toggleFolder(folder.id)}
+                      >
+                        <svg
+                          aria-hidden="true"
+                          viewBox="0 0 24 24"
+                          width="18"
+                          height="18"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
                         >
-                          <svg
-                            aria-hidden="true"
-                            viewBox="0 0 24 24"
-                            width="18"
-                            height="18"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          >
-                            <path d="m6 9 6 6 6-6" />
-                          </svg>
-                        </button>
-                      )}
+                          <path d="m6 9 6 6 6-6" />
+                        </svg>
+                      </button>
                       <span className="file-import-folder-name">
                         {folder.name}
                       </span>
                       <span className="file-import-folder-count">
                         {folderLabel}
                       </span>
-                      {folderFileCount > 0 && (
-                        <button
-                          type="button"
-                          className="file-import-folder-action file-import-folder-center"
-                          aria-label={`Centrer la carte sur les randonnées du dossier ${folder.name}`}
-                          title={`Centrer la carte sur les randonnées du dossier ${folder.name}`}
-                          onClick={() => {
-                            const fileIds = files
-                              .filter(
-                                (fileName) =>
-                                  folderByFileId[
-                                    fileName.toLocaleLowerCase()
-                                  ] === folder.id,
-                              )
-                              .map((fileName) => fileName.toLocaleLowerCase())
-                            onCenterFolder(fileIds)
-                            setIsOpen(false)
-                          }}
+                      <button
+                        type="button"
+                        className="file-import-folder-action file-import-folder-center"
+                        disabled={folderFileCount === 0}
+                        aria-label={`Centrer la carte sur les randonnées du dossier ${folder.name}`}
+                        title={`Centrer la carte sur les randonnées du dossier ${folder.name}`}
+                        onClick={() => {
+                          const fileIds = files
+                            .filter(
+                              (fileName) =>
+                                folderByFileId[fileName.toLocaleLowerCase()] ===
+                                folder.id,
+                            )
+                            .map((fileName) => fileName.toLocaleLowerCase())
+                          onCenterFolder(fileIds)
+                          setIsOpen(false)
+                        }}
+                      >
+                        <svg
+                          aria-hidden="true"
+                          viewBox="0 0 24 24"
+                          width="16"
+                          height="16"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.8"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
                         >
-                          <svg
-                            aria-hidden="true"
-                            viewBox="0 0 24 24"
-                            width="16"
-                            height="16"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="1.8"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          >
-                            <circle cx="12" cy="12" r="8" />
-                            <circle cx="12" cy="12" r="2" />
-                            <path d="M12 2v3m0 14v3M2 12h3m14 0h3" />
-                          </svg>
-                        </button>
-                      )}
+                          <circle cx="12" cy="12" r="8" />
+                          <circle cx="12" cy="12" r="2" />
+                          <path d="M12 2v3m0 14v3M2 12h3m14 0h3" />
+                        </svg>
+                      </button>
                     </div>
                   </li>
                 )
@@ -1258,40 +1258,42 @@ export default function FileImportPanel({
                     }
                     onDrop={(event) => handleFolderDrop(event, folder.id)}
                   >
-                    {folderFileCount > 0 && (
-                      <label className="file-import-folder-search">
-                        <span className="sr-only">
-                          Rechercher dans {folder.name}
-                        </span>
-                        <svg
-                          aria-hidden="true"
-                          viewBox="0 0 24 24"
-                          width="16"
-                          height="16"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.8"
-                          strokeLinecap="round"
-                        >
-                          <circle cx="10.8" cy="10.8" r="6.8" />
-                          <path d="m16 16 4.5 4.5" />
-                        </svg>
-                        <input
-                          type="search"
-                          value={folderSearchQueries[folder.id] ?? ''}
-                          placeholder="Rechercher dans ce dossier"
-                          onChange={(event) =>
-                            setFolderSearchQueries((currentQueries) => ({
-                              ...currentQueries,
-                              [folder.id]: event.target.value,
-                            }))
-                          }
-                        />
-                      </label>
-                    )}
+                    <label
+                      className={`file-import-folder-search${folderFileCount === 0 ? ' is-disabled' : ''}`}
+                    >
+                      <span className="sr-only">
+                        Rechercher dans {folder.name}
+                      </span>
+                      <svg
+                        aria-hidden="true"
+                        viewBox="0 0 24 24"
+                        width="16"
+                        height="16"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                        strokeLinecap="round"
+                      >
+                        <circle cx="10.8" cy="10.8" r="6.8" />
+                        <path d="m16 16 4.5 4.5" />
+                      </svg>
+                      <input
+                        type="search"
+                        value={folderSearchQueries[folder.id] ?? ''}
+                        placeholder="Rechercher dans ce dossier"
+                        disabled={folderFileCount === 0}
+                        onChange={(event) =>
+                          setFolderSearchQueries((currentQueries) => ({
+                            ...currentQueries,
+                            [folder.id]: event.target.value,
+                          }))
+                        }
+                      />
+                    </label>
                     <button
                       type="button"
                       className="file-import-folder-action file-import-folder-control-action"
+                      disabled={folderFileCount === 0}
                       aria-label={`Renommer le dossier ${folder.name}`}
                       title={`Renommer le dossier ${folder.name}`}
                       onClick={() => {
@@ -1317,36 +1319,35 @@ export default function FileImportPanel({
                         <path d="m15 5 4 4M4 20l4.3-.9L19 8.4 15.6 5 4.9 15.7 4 20Z" />
                       </svg>
                     </button>
-                    {folderFileCount > 0 && (
-                      <button
-                        type="button"
-                        className={`file-import-folder-sort${folderSortDirection ? ' is-active' : ''}`}
-                        aria-label={`Trier les randonnées dans ${folder.name} : ${folderSortLabel}`}
-                        aria-pressed={folderSortDirection !== null}
-                        title={`Trier les randonnées : ${folderSortLabel}`}
-                        onClick={() =>
-                          setFolderSortDirections((currentDirections) => {
-                            const currentDirection =
-                              currentDirections[folder.id] ?? null
-                            const nextDirection =
-                              currentDirection === null
-                                ? 'asc'
-                                : currentDirection === 'asc'
-                                  ? 'desc'
-                                  : null
-                            const nextDirections = { ...currentDirections }
-                            if (nextDirection) {
-                              nextDirections[folder.id] = nextDirection
-                            } else {
-                              delete nextDirections[folder.id]
-                            }
-                            return nextDirections
-                          })
-                        }
-                      >
-                        <SortIcon direction={folderSortDirection} />
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      disabled={folderFileCount === 0}
+                      className={`file-import-folder-sort${folderSortDirection ? ' is-active' : ''}`}
+                      aria-label={`Trier les randonnées dans ${folder.name} : ${folderSortLabel}`}
+                      aria-pressed={folderSortDirection !== null}
+                      title={`Trier les randonnées : ${folderSortLabel}`}
+                      onClick={() =>
+                        setFolderSortDirections((currentDirections) => {
+                          const currentDirection =
+                            currentDirections[folder.id] ?? null
+                          const nextDirection =
+                            currentDirection === null
+                              ? 'asc'
+                              : currentDirection === 'asc'
+                                ? 'desc'
+                                : null
+                          const nextDirections = { ...currentDirections }
+                          if (nextDirection) {
+                            nextDirections[folder.id] = nextDirection
+                          } else {
+                            delete nextDirections[folder.id]
+                          }
+                          return nextDirections
+                        })
+                      }
+                    >
+                      <SortIcon direction={folderSortDirection} />
+                    </button>
                     <button
                       type="button"
                       className="file-import-folder-action file-import-folder-control-action file-import-folder-delete"
@@ -1380,9 +1381,7 @@ export default function FileImportPanel({
                     onDragOver={(event) =>
                       handleFolderDragOver(event, entry.folder.id)
                     }
-                    onDrop={(event) =>
-                      handleFolderDrop(event, entry.folder.id)
-                    }
+                    onDrop={(event) => handleFolderDrop(event, entry.folder.id)}
                   >
                     Aucune randonnée ne correspond à la recherche
                   </li>
@@ -1397,9 +1396,7 @@ export default function FileImportPanel({
               const statistics = track
                 ? statisticsByFileId.get(track.fileId)
                 : null
-              const displayName = track
-                ? getTrackDisplayName(track)
-                : fileName
+              const displayName = track ? getTrackDisplayName(track) : fileName
               const isDropTarget =
                 dropTarget?.fileName.toLocaleLowerCase() === key
 
@@ -1407,12 +1404,8 @@ export default function FileImportPanel({
                 <li
                   className={`file-import-file${folderId ? ' is-folder-child' : ''}${isDropTarget ? ` is-drop-target-${dropTarget.position}` : ''}${draggedFileRef.current?.toLocaleLowerCase() === key ? ' is-dragging' : ''}`}
                   key={`${folderId ?? 'root'}-${key}`}
-                  draggable
-                  onDragStart={(event) => handleFileDragStart(event, fileName)}
                   onDragOver={(event) => handleFileDragOver(event, fileName)}
-                  onDrop={(event) =>
-                    handleFileDrop(event, fileName, folderId)
-                  }
+                  onDrop={(event) => handleFileDrop(event, fileName, folderId)}
                   onDragEnd={clearFileDrag}
                   onDragLeave={(event) => {
                     if (!event.currentTarget.contains(event.relatedTarget)) {
@@ -1420,7 +1413,13 @@ export default function FileImportPanel({
                     }
                   }}
                 >
-                  <div className="file-import-file-row">
+                  <div
+                    className="file-import-file-row"
+                    draggable
+                    onDragStart={(event) =>
+                      handleFileDragStart(event, fileName)
+                    }
+                  >
                     <svg
                       className="file-import-drag-handle"
                       aria-hidden="true"
@@ -1436,7 +1435,10 @@ export default function FileImportPanel({
                       <circle cx="5" cy="16" r="1.2" />
                       <circle cx="11" cy="16" r="1.2" />
                     </svg>
-                    <span className="file-import-file-name" title={track?.fileName}>
+                    <span
+                      className="file-import-file-name"
+                      title={track?.fileName}
+                    >
                       {displayName}
                     </span>
                     <button
@@ -1640,9 +1642,13 @@ export default function FileImportPanel({
                 <path d="M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4" />
               </svg>
               <span className="file-drop-title">
-                {isDragging ? 'Déposez le fichier ici' : 'Glissez-déposez un fichier'}
+                {isDragging
+                  ? 'Déposez le fichier ici'
+                  : 'Glissez-déposez un fichier'}
               </span>
-              <span className="file-drop-browse">ou cliquez pour parcourir</span>
+              <span className="file-drop-browse">
+                ou cliquez pour parcourir
+              </span>
               <small>GeoJSON (.geojson, .json) ou GPX (.gpx)</small>
             </button>
             {error && (
@@ -1787,10 +1793,7 @@ export default function FileImportPanel({
                   : 'Renommer le dossier'}
               </h2>
             </div>
-            <form
-              className="file-import-modal-form"
-              onSubmit={commitRename}
-            >
+            <form className="file-import-modal-form" onSubmit={commitRename}>
               <input
                 className="file-import-rename-input"
                 type="text"

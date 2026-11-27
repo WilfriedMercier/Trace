@@ -1591,7 +1591,7 @@ body {
   border: 1px solid #eaecf0;
   border-radius: 8px;
   background: white;
-  cursor: grab;
+  cursor: default;
 }
 
 .file-import-file.is-folder-child {
@@ -1600,6 +1600,9 @@ body {
 
 .file-import-file.is-dragging {
   opacity: 0.45;
+}
+
+.file-import-file.is-dragging .file-import-file-row {
   cursor: grabbing;
 }
 
@@ -1612,6 +1615,7 @@ body {
 }
 
 .file-import-file-row {
+  cursor: grab;
   display: flex;
   min-height: 44px;
   align-items: center;
@@ -2786,4 +2790,37 @@ body {
   .account-menu-trigger.is-signed-in::after {
     animation: none;
   }
+}
+
+.file-import-folder-search.is-disabled {
+  opacity: 0.55;
+}
+
+.file-import-folder-search.is-disabled,
+.file-import-folder-action:disabled,
+.file-import-folder-sort:disabled,
+.file-import-folder-toggle:disabled,
+.elevation-profile-header-action:disabled,
+.place-search-submit:disabled {
+  pointer-events: none;
+}
+
+.file-import-folder-action:disabled,
+.file-import-folder-sort:disabled,
+.file-import-folder-toggle:disabled {
+  opacity: 0.55;
+}
+
+.file-import-modal-submit:disabled {
+  pointer-events: none;
+}
+
+.file-import-file button:not(:disabled):not(.file-import-delete):hover,
+.file-import-folder button:not(:disabled):not(.file-import-folder-delete):hover {
+  background: #dde2ea;
+}
+
+.app[data-theme='dark'] .file-import-file button:not(:disabled):not(.file-import-delete):hover,
+.app[data-theme='dark'] .file-import-folder button:not(:disabled):not(.file-import-folder-delete):hover {
+  background-color: var(--dark-border);
 }
