@@ -93,6 +93,23 @@ overwrites that header with the verified client address.
 `npm run preview` builds and starts this same production server. `npm run dev`
 also runs the authentication API through Vite's development middleware.
 
+## Saved hikes
+
+While signed in, imported hikes and hikes saved from the drawing panel are
+stored in the same SQLite database, and every action (rename, color change,
+delete, move, reorder, folder create/rename/delete) is written to it. Signing
+in loads the user's folders and hikes; signing out removes them from the
+interface.
+
+- `folders(id PK uuid, user_email FK → users, name, position)`
+- `hikes(id PK uuid, user_email FK → users, folder_id FK → folders, file_name,
+  display_name, color, position, geojson)`
+
+Hikes use UUIDs, so several hikes may share a name. A composite foreign key
+(`folder_id`, `user_email`) ensures a hike can only be in a folder of its own
+user; deleting a folder deletes its hikes, and deleting a user deletes all their
+data.
+
 ## Run
 
 ```bash

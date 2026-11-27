@@ -2534,8 +2534,7 @@ body {
 }
 
 .app[data-theme='dark'] .elevation-profile-header-action:disabled {
-  color: #98a2b3;
-  cursor: default;
+  cursor: not-allowed;
 }
 
 .app[data-theme='dark'] .elevation-profile-drawing-stats {
@@ -2669,4 +2668,45 @@ body {
 
 .app[data-theme='dark'] .elevation-profile-grid text {
   fill: white;
+}
+
+.app[data-theme='dark'] button:disabled,
+.app[data-theme='dark'] button:disabled * {
+  color: #667085;
+}
+
+.app[data-theme='dark'] button:disabled {
+  background-color: var(--dark-surface-inset);
+  border-color: var(--dark-surface);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.file-import-file:hover:not(.is-dragging),
+.file-import-folder:hover:not(.is-drop-target) {
+  border-color: #98a2b3;
+  background: #eef2f7;
+}
+
+.file-import-search:hover:not(:focus-within),
+.file-import-folder-search:hover:not(:focus-within) {
+  border-color: #98a2b3;
+  background: #f2f4f7;
+}
+
+.app[data-theme='dark'] .file-import-file:hover:not(.is-dragging),
+.app[data-theme='dark'] .file-import-folder:hover:not(.is-drop-target) {
+  border-color: #667085;
+  background-color: var(--dark-hover);
+}
+
+.app[data-theme='dark'] .file-import-search:hover:not(:focus-within),
+.app[data-theme='dark'] .file-import-folder-search:hover:not(:focus-within) {
+  border-color: #667085;
+  background-color: var(--dark-hover);
+}
+
+.app[data-theme='dark'] .file-import-search:hover:not(:focus-within) input,
+.app[data-theme='dark'] .file-import-folder-search:hover:not(:focus-within) input {
+  background-color: transparent;
 }

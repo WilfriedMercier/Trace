@@ -12,6 +12,16 @@ import FileImportPanel from './FileImportPanel.jsx'
 import ElevationProfilePanel from './ElevationProfilePanel.jsx'
 import { createTrackGeoJson, serializeTrackFile } from './trackFiles.js'
 import { baseLayers, overlayLayers } from './layers.js'
+import {
+  createFolderRecord,
+  createHikeRecord,
+  deleteFolderRecord,
+  deleteHikeRecord,
+  fetchLibrary,
+  renameFolderRecord,
+  saveLayoutRecord,
+  updateHikeRecord,
+} from './libraryApi.js'
 
 const GEOCODING_URL = 'https://data.geopf.fr/geocodage/search'
 const TRACK_COLORS = [
@@ -35,20 +45,6 @@ function getSafeFileStem(value) {
       .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-')
       .replace(/[. ]+$/g, '') || 'Nouveau parcours'
   )
-}
-
-function getUniqueTrackFileName(title, tracks) {
-  const baseName = getSafeFileStem(title)
-  const existingIds = new Set(tracks.map((track) => track.fileId))
-  let fileName = `${baseName}.geojson`
-  let suffix = 2
-
-  while (existingIds.has(fileName.toLocaleLowerCase())) {
-    fileName = `${baseName} (${suffix}).geojson`
-    suffix += 1
-  }
-
-  return fileName
 }
 
 function getTrackColor(index) {
@@ -651,6 +647,12 @@ export default function App() {
   const [activeControl, setActiveControl] = useState(null)
   const [tracks, setTracks] = useState([])
   const [hikeResetSignal, setHikeResetSignal] = useState(0)
+  const [libraryFolders, setLibraryFolders] = useState({ version: 0, folders: [], folderByFileId: {} })
+  const isLoggedInRef = useRef(false)
+  const persistQueueRef = useRef(Promise.resolve())
+  const sessionGenerationRef = useRef(0)
+  const lastLayoutKeyRef = useRef('')
+  const layoutTimerRef = useRef(null)
   const [centerTarget, setCenterTarget] = useState(null)
   const [activeProfileFileId, setActiveProfileFileId] = useState(null)
   const [profilePanelHeight, setProfilePanelHeight] = useState(null)
@@ -727,12 +729,28 @@ export default function App() {
     centerOnTracks([fileId], true)
   }
 
+  // Database writes run one after the other so they reach the server in the
+  // order the user made them.
+  const persist = (operation) => {
+    if (!isLoggedInRef.current) return
+    const generation = sessionGenerationRef.current
+    persistQueueRef.current = persistQueueRef.current.then(async () => {
+      if (generation !== sessionGenerationRef.current) return
+      try {
+        await operation()
+      } catch (persistError) {
+        console.error(persistError)
+      }
+    })
+  }
+
   const renameTrack = (fileId, displayName) => {
     setTracks((currentTracks) =>
       currentTracks.map((track) =>
         track.fileId === fileId ? { ...track, displayName } : track,
       ),
     )
+    persist(() => updateHikeRecord(fileId, { displayName }))
   }
 
   const changeTrackColor = (fileId, color) => {
@@ -741,9 +759,23 @@ export default function App() {
         track.fileId === fileId ? { ...track, color } : track,
       ),
     )
+    persist(() => updateHikeRecord(fileId, { color }))
+  }
+
+  const persistLayout = (layout) => {
+    if (!isLoggedInRef.current) return
+    const key = JSON.stringify(layout)
+    if (key === lastLayoutKeyRef.current) return
+
+    clearTimeout(layoutTimerRef.current)
+    layoutTimerRef.current = setTimeout(() => {
+      lastLayoutKeyRef.current = key
+      persist(() => saveLayoutRecord(layout))
+    }, 300)
   }
 
   const deleteTrack = (fileId) => {
+    persist(() => deleteHikeRecord(fileId))
     setTracks((currentTracks) =>
       currentTracks.filter((track) => track.fileId !== fileId),
     )
@@ -756,7 +788,7 @@ export default function App() {
     }
   }
 
-  const clearHikesAfterAuthentication = () => {
+  const clearHikes = () => {
     setTracks([])
     setHikeResetSignal((signal) => signal + 1)
     setCenterTarget(null)
@@ -774,6 +806,54 @@ export default function App() {
     setUndoDrawingSnapshots([])
     setRedoDrawingSnapshots([])
     setDrawingError('')
+  }
+
+  const handleSessionChange = (user) => {
+    sessionGenerationRef.current += 1
+    const generation = sessionGenerationRef.current
+    clearTimeout(layoutTimerRef.current)
+    persistQueueRef.current = Promise.resolve()
+    isLoggedInRef.current = Boolean(user)
+    lastLayoutKeyRef.current = ''
+    clearHikes()
+    setLibraryFolders((current) => ({
+      version: current.version + 1,
+      folders: [],
+      folderByFileId: {},
+    }))
+    if (!user) return
+
+    fetchLibrary()
+      .then(({ folders, hikes }) => {
+        if (generation !== sessionGenerationRef.current) return
+        const folderByFileId = Object.fromEntries(
+          hikes
+            .filter((hike) => hike.folderId)
+            .map((hike) => [hike.id, hike.folderId]),
+        )
+        lastLayoutKeyRef.current = JSON.stringify({
+          folders: folders.map((folder) => folder.id),
+          hikes: hikes.map((hike) => ({
+            id: hike.id,
+            folderId: hike.folderId ?? null,
+          })),
+        })
+        setTracks(
+          hikes.map((hike) => ({
+            fileId: hike.id,
+            fileName: hike.fileName,
+            displayName: hike.displayName ?? undefined,
+            color: hike.color,
+            geojson: hike.geojson,
+          })),
+        )
+        setLibraryFolders((current) => ({
+          version: current.version + 1,
+          folders,
+          folderByFileId,
+        }))
+      })
+      .catch((loadError) => console.error(loadError))
   }
 
   const toggleDrawingPath = () => {
@@ -856,18 +936,17 @@ export default function App() {
       return
     }
 
-    const fileName = getUniqueTrackFileName(title, tracks)
-    const fileId = fileName.toLocaleLowerCase()
+    const fileName = `${getSafeFileStem(title)}.geojson`
+    const fileId = crypto.randomUUID()
     const savedTrack = {
       fileId,
       fileName,
       displayName: title,
+      color: getTrackColor(tracks.length),
       geojson: createTrackGeoJson(positions),
     }
-    setTracks((currentTracks) => [
-      ...currentTracks,
-      { ...savedTrack, color: getTrackColor(currentTracks.length) },
-    ])
+    setTracks((currentTracks) => [...currentTracks, savedTrack])
+    persist(() => createHikeRecord(savedTrack))
     setActiveProfileFileId(fileId)
     setHoveredPoint(null)
     setIsDrawingPath(false)
@@ -1068,7 +1147,7 @@ export default function App() {
         />
         <AccountMenu
           theme={theme}
-          onAuthenticated={clearHikesAfterAuthentication}
+          onSessionChange={handleSessionChange}
           onToggleTheme={() =>
             setTheme((currentTheme) =>
               currentTheme === 'light' ? 'dark' : 'light',
@@ -1089,15 +1168,25 @@ export default function App() {
         />
         <FileImportPanel
           resetSignal={hikeResetSignal}
+          library={libraryFolders}
           tracks={tracks}
+          onLayoutChange={persistLayout}
+          onCreateFolder={(folder) =>
+            persist(() => createFolderRecord(folder))
+          }
+          onRenameFolder={(id, name) =>
+            persist(() => renameFolderRecord(id, name))
+          }
+          onDeleteFolder={(id) => persist(() => deleteFolderRecord(id))}
           onFilesAdded={(loadedFiles) => {
-            setTracks((currentTracks) => [
-              ...currentTracks,
-              ...loadedFiles.map((track, index) => ({
-                ...track,
-                color: getTrackColor(currentTracks.length + index),
-              })),
-            ])
+            const newTracks = loadedFiles.map((track, index) => ({
+              ...track,
+              color: getTrackColor(tracks.length + index),
+            }))
+            setTracks((currentTracks) => [...currentTracks, ...newTracks])
+            newTracks.forEach((track) =>
+              persist(() => createHikeRecord(track)),
+            )
           }}
           onRenameFile={renameTrack}
           onChangeFileColor={changeTrackColor}

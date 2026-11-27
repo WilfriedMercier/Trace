@@ -3,6 +3,7 @@ import { chmodSync, mkdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import argon2 from 'argon2'
+import { LIBRARY_SCHEMA, createLibraryHandler } from './library.js'
 
 const SESSION_COOKIE = 'trace_session'
 const SESSION_LIFETIME_MS = 12 * 60 * 60 * 1000
@@ -44,6 +45,7 @@ export function openAuthDatabase(databasePath = getDatabasePath()) {
       expires_at INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expires_at);
+    ${LIBRARY_SCHEMA}
   `)
 
   if (databasePath !== ':memory:') {
@@ -161,7 +163,7 @@ function getClientAddress(req) {
   return req.socket.remoteAddress || 'unknown'
 }
 
-async function readJsonBody(req) {
+async function readJsonBody(req, { maxBytes = MAX_BODY_BYTES } = {}) {
   if (!req.headers['content-type']?.toLowerCase().startsWith('application/json')) {
     const error = new Error('Le format de la requête est invalide.')
     error.status = 415
@@ -172,7 +174,7 @@ async function readJsonBody(req) {
   let length = 0
   for await (const chunk of req) {
     length += chunk.length
-    if (length > MAX_BODY_BYTES) {
+    if (length > maxBytes) {
       const error = new Error('La requête est trop volumineuse.')
       error.status = 413
       throw error
@@ -236,28 +238,42 @@ export function createAuthApi({
   const loginLimiter = createLoginLimiter()
   const dummyHash = hashPassword(randomBytes(32).toString('base64url'))
 
+  const getSessionEmail = (req) => {
+    const token = getCookie(req, SESSION_COOKIE)
+    if (!token) return null
+
+    const now = Date.now()
+    database.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(now)
+    const session = database
+      .prepare(
+        `SELECT users.email
+         FROM sessions JOIN users ON users.email = sessions.email
+         WHERE sessions.token_hash = ? AND sessions.expires_at > ?`,
+      )
+      .get(hashSessionToken(token), now)
+    return session?.email ?? null
+  }
+
+  const handleLibrary = createLibraryHandler({
+    database,
+    getSessionEmail,
+    validateOrigin: (req) => validateOrigin(req, expectedOrigin),
+    readJsonBody,
+    respond,
+  })
+
   const handleRequest = async (req, res) => {
     setSecurityHeaders(res, isProduction)
     const path = req.url?.split('?')[0]
 
-    if (req.method === 'GET' && path === '/api/auth/session') {
-      const token = getCookie(req, SESSION_COOKIE)
-      if (!token) {
-        respond(res, 200, { user: null })
-        return
-      }
+    if (path === '/api/library' || path?.startsWith('/api/library/')) {
+      await handleLibrary(req, res, path)
+      return
+    }
 
-      const tokenHash = hashSessionToken(token)
-      const now = Date.now()
-      database.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(now)
-      const session = database
-        .prepare(
-          `SELECT users.email
-           FROM sessions JOIN users ON users.email = sessions.email
-           WHERE sessions.token_hash = ? AND sessions.expires_at > ?`,
-        )
-        .get(tokenHash, now)
-      respond(res, 200, { user: session ? { email: session.email } : null })
+    if (req.method === 'GET' && path === '/api/auth/session') {
+      const email = getSessionEmail(req)
+      respond(res, 200, { user: email ? { email } : null })
       return
     }
 
@@ -347,7 +363,7 @@ export function createAuthApi({
 
   return {
     handle(req, res, next) {
-      if (!req.url?.startsWith('/api/auth/')) {
+      if (!/^\/api\/(auth|library)(\/|\?|$)/.test(req.url ?? '')) {
         next()
         return
       }

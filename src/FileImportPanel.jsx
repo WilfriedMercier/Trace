@@ -164,7 +164,12 @@ function SortIcon({ direction }) {
 
 export default function FileImportPanel({
   resetSignal,
+  library,
   tracks,
+  onLayoutChange,
+  onCreateFolder,
+  onRenameFolder,
+  onDeleteFolder,
   onFilesAdded,
   onCenterFile,
   onCenterFolder,
@@ -182,7 +187,6 @@ export default function FileImportPanel({
   const draggedFolderRef = useRef(null)
   const resetGenerationRef = useRef(0)
   const fileNamesRef = useRef(new Set())
-  const processingNamesRef = useRef(new Set())
   const [isOpen, setIsOpen] = useState(false)
   const [panelWidth, setPanelWidth] = useState(null)
   const [isDragging, setIsDragging] = useState(false)
@@ -209,7 +213,6 @@ export default function FileImportPanel({
 
     resetGenerationRef.current += 1
     fileNamesRef.current.clear()
-    processingNamesRef.current.clear()
     draggedFileRef.current = null
     draggedFolderRef.current = null
     setIsDragging(false)
@@ -232,6 +235,14 @@ export default function FileImportPanel({
     setFolderDeletion(null)
   }, [resetSignal])
 
+  useLayoutEffect(() => {
+    if (library.version === 0) return
+
+    setFolders(library.folders)
+    setFolderByFileId(library.folderByFileId)
+  }, [library])
+
+  // Hike identifiers are UUIDs, so files holds hike ids rather than names.
   useEffect(() => {
     const newTracks = tracks.filter(
       (track) => !fileNamesRef.current.has(track.fileId),
@@ -239,21 +250,25 @@ export default function FileImportPanel({
     if (newTracks.length === 0) return
 
     newTracks.forEach((track) => fileNamesRef.current.add(track.fileId))
-    setFiles((currentFiles) => {
-      const currentFileIds = new Set(
-        currentFiles.map((fileName) => fileName.toLocaleLowerCase()),
-      )
-      return [
-        ...currentFiles,
-        ...newTracks
-          .filter(
-            (track) =>
-              !currentFileIds.has(track.fileName.toLocaleLowerCase()),
-          )
-          .map((track) => track.fileName),
-      ]
-    })
+    setFiles((currentFiles) => [
+      ...currentFiles,
+      ...newTracks.map((track) => track.fileId),
+    ])
   }, [tracks])
+
+  useEffect(() => {
+    const knownIds = new Set(tracks.map((track) => track.fileId))
+    onLayoutChange({
+      folders: folders.map((folder) => folder.id),
+      hikes: files
+        .filter((fileId) => knownIds.has(fileId))
+        .map((fileId) => ({
+          id: fileId,
+          folderId: folderByFileId[fileId] ?? null,
+        })),
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [files, folders, folderByFileId])
 
   useEffect(() => {
     if (!isOpen) return undefined
@@ -342,18 +357,10 @@ export default function FileImportPanel({
         continue
       }
 
-      const fileId = file.name.toLocaleLowerCase()
-      if (
-        fileNamesRef.current.has(fileId) ||
-        processingNamesRef.current.has(fileId)
-      ) {
-        continue
-      }
-
-      processingNamesRef.current.add(fileId)
       try {
         const geojson = await parseTrackFile(file)
         if (resetGeneration !== resetGenerationRef.current) continue
+        const fileId = crypto.randomUUID()
         fileNamesRef.current.add(fileId)
         loadedFiles.push({ fileId, fileName: file.name, geojson })
       } catch (fileError) {
@@ -361,10 +368,6 @@ export default function FileImportPanel({
           messages.push(
             `${file.name} : ${fileError instanceof Error ? fileError.message : 'fichier corrompu.'}`,
           )
-        }
-      } finally {
-        if (resetGeneration === resetGenerationRef.current) {
-          processingNamesRef.current.delete(fileId)
         }
       }
     }
@@ -374,7 +377,7 @@ export default function FileImportPanel({
     if (loadedFiles.length > 0) {
       setFiles((currentFiles) => [
         ...currentFiles,
-        ...loadedFiles.map(({ fileName }) => fileName),
+        ...loadedFiles.map(({ fileId }) => fileId),
       ])
       onFilesAdded(loadedFiles)
     }
@@ -401,6 +404,7 @@ export default function FileImportPanel({
     while (existingNames.has(`dossier ${number}`)) number += 1
     const name = `Dossier ${number}`
     setFolders((currentFolders) => [...currentFolders, { id, name }])
+    onCreateFolder({ id, name })
   }
 
   const toggleFolder = (folderId) => {
@@ -436,6 +440,7 @@ export default function FileImportPanel({
     if (!folderDeletion) return
 
     const { folderId, files: folderFiles } = folderDeletion
+    onDeleteFolder(folderId)
     const fileIds = new Set(folderFiles.map(({ fileId }) => fileId))
     folderFiles.forEach(({ fileId }) => {
       onDeleteFile(fileId)
@@ -543,6 +548,7 @@ export default function FileImportPanel({
     if (renameTarget.type === 'file') {
       onRenameFile(renameTarget.id, name)
     } else {
+      onRenameFolder(renameTarget.id, name)
       setFolders((currentFolders) =>
         currentFolders.map((folder) =>
           folder.id === renameTarget.id ? { ...folder, name } : folder,
@@ -823,9 +829,9 @@ export default function FileImportPanel({
   const normalizedQuery = normalizeSearchText(searchQuery.trim())
   const getFileTrack = (fileName) =>
     tracks.find((track) => track.fileId === fileName.toLocaleLowerCase())
-  const getFileDisplayName = (fileName) => {
-    const track = getFileTrack(fileName)
-    return track ? getTrackDisplayName(track) : getDisplayName(fileName)
+  const getFileDisplayName = (fileId) => {
+    const track = getFileTrack(fileId)
+    return track ? getTrackDisplayName(track) : fileId
   }
   const matchesGlobalQuery = (fileName) =>
     fuzzyMatchesName(
@@ -1393,7 +1399,7 @@ export default function FileImportPanel({
                 : null
               const displayName = track
                 ? getTrackDisplayName(track)
-                : getDisplayName(fileName)
+                : fileName
               const isDropTarget =
                 dropTarget?.fileName.toLocaleLowerCase() === key
 
@@ -1430,7 +1436,7 @@ export default function FileImportPanel({
                       <circle cx="5" cy="16" r="1.2" />
                       <circle cx="11" cy="16" r="1.2" />
                     </svg>
-                    <span className="file-import-file-name" title={fileName}>
+                    <span className="file-import-file-name" title={track?.fileName}>
                       {displayName}
                     </span>
                     <button

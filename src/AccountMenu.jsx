@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 export default function AccountMenu({
   theme,
   onToggleTheme,
-  onAuthenticated,
+  onSessionChange,
 }) {
   const menuRef = useRef(null)
   const dialogRef = useRef(null)
@@ -24,7 +24,9 @@ export default function AccountMenu({
         return response.json()
       })
       .then(({ user: currentUser }) => {
-        if (active) setUser(currentUser)
+        if (!active) return
+        setUser(currentUser)
+        if (currentUser) onSessionChange(currentUser)
       })
       .catch(() => {
         if (active) setError('Service de connexion indisponible.')
@@ -36,6 +38,7 @@ export default function AccountMenu({
     return () => {
       active = false
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   useEffect(() => {
@@ -80,7 +83,7 @@ export default function AccountMenu({
       }
 
       setUser(result.user)
-      onAuthenticated()
+      onSessionChange(result.user)
       setEmail('')
       setPassword('')
       setIsLoginOpen(false)
@@ -104,6 +107,7 @@ export default function AccountMenu({
       })
       if (!response.ok) throw new Error('Déconnexion impossible.')
       setUser(null)
+      onSessionChange(null)
       setIsOpen(false)
     } catch (logoutError) {
       setError(
