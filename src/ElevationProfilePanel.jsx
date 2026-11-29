@@ -65,6 +65,9 @@ export default function ElevationProfilePanel({
   isDrawingPath = false,
   onPreviousTrack,
   onNextTrack,
+  trackList,
+  activeTrackId,
+  onSelectTrack,
   canUndoDrawingChange = false,
   canRedoDrawingChange = false,
   canSaveDrawing = false,
@@ -84,6 +87,7 @@ export default function ElevationProfilePanel({
   const [chartSize, setChartSize] = useState(INITIAL_CHART_SIZE)
   const [hoveredIndex, setHoveredIndex] = useState(null)
   const [isCollapsed, setIsCollapsed] = useState(false)
+  const [isTrackListOpen, setIsTrackListOpen] = useState(false)
   const [pointerPosition, setPointerPosition] = useState(null)
   const [isTouchInput, setIsTouchInput] = useState(false)
   const profile = useMemo(() => buildElevationProfile(track), [track])
@@ -211,6 +215,7 @@ export default function ElevationProfilePanel({
     track.displayName ||
     track.fileName.replace(/\.(geojson|json|gpx)$/i, '') ||
     track.fileName
+  const showTrackList = Boolean(trackList?.length > 1 && onSelectTrack)
 
   const handlePointerMove = (event) => {
     if (profile.length === 0) return
@@ -303,16 +308,22 @@ export default function ElevationProfilePanel({
           <h2 id="elevation-profile-title">
             {isDrawingPath ? 'Nouveau parcours' : 'Profil d’altitude'}
           </h2>
-          {!isDrawingPath && (
+          {!isDrawingPath && showTrackList && (
             <button
               type="button"
               className="elevation-profile-track-name"
-              title={`Recentrer la carte sur ${trackName}`}
-              aria-label={`Recentrer la carte sur ${trackName}`}
-              onClick={onCenter}
+              title="Afficher les randonnées du groupe"
+              aria-label={`Afficher les randonnées du groupe ${trackName}`}
+              aria-expanded={isTrackListOpen}
+              onClick={() => setIsTrackListOpen((isOpen) => !isOpen)}
             >
               {trackName}
             </button>
+          )}
+          {!isDrawingPath && !showTrackList && (
+            <span className="elevation-profile-track-name is-static">
+              {trackName}
+            </span>
           )}
         </div>
         <div className="elevation-profile-header-actions">
@@ -570,6 +581,44 @@ export default function ElevationProfilePanel({
           )}
         </div>
       </header>
+      {showTrackList && isTrackListOpen && (
+        <div className="elevation-profile-track-list" role="menu">
+          <button
+            type="button"
+            role="menuitem"
+            className={`elevation-profile-track-option${activeTrackId === null ? ' is-active' : ''}`}
+            onClick={() => {
+              onSelectTrack(null)
+              setIsTrackListOpen(false)
+            }}
+          >
+            <span className="elevation-profile-total-dot" aria-hidden="true" />
+            Total
+          </button>
+          {trackList.map((item) => {
+            const itemName =
+              item.displayName ||
+              item.fileName?.replace(/\.(geojson|json|gpx)$/i, '') ||
+              item.fileId
+            return (
+              <button
+                key={item.fileId}
+                type="button"
+                role="menuitem"
+                className={`elevation-profile-track-option${activeTrackId === item.fileId ? ' is-active' : ''}`}
+                style={{ '--track-color': item.color }}
+                onClick={() => {
+                  onSelectTrack(item.fileId)
+                  setIsTrackListOpen(false)
+                }}
+              >
+                <span className="shared-hike-dot" aria-hidden="true" />
+                {itemName}
+              </button>
+            )
+          })}
+        </div>
+      )}
 
       {isDrawingPath && (
         <>

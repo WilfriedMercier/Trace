@@ -15,6 +15,7 @@ export default function AccountMenu({
   const [user, setUser] = useState(null)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [isPasswordVisible, setIsPasswordVisible] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState(null)
 
@@ -74,6 +75,7 @@ export default function AccountMenu({
   const closeLogin = () => {
     setIsLoginOpen(false)
     setPassword('')
+    setIsPasswordVisible(false)
     setError('')
   }
 
@@ -99,6 +101,7 @@ export default function AccountMenu({
       setNotice({ id: Date.now(), text: `Connecté : ${result.user.email}` })
       setEmail('')
       setPassword('')
+      setIsPasswordVisible(false)
       setIsLoginOpen(false)
     } catch (loginError) {
       setError(
@@ -324,6 +327,7 @@ export default function AccountMenu({
         onClose={() => {
           setIsLoginOpen(false)
           setPassword('')
+          setIsPasswordVisible(false)
         }}
         onClick={(event) => {
           if (event.target === event.currentTarget) closeLogin()
@@ -371,14 +375,45 @@ export default function AccountMenu({
           </label>
           <label>
             Mot de passe
-            <input
-              type="password"
-              name="password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              required
-            />
+            <span className="account-password-field">
+              <input
+                type={isPasswordVisible ? 'text' : 'password'}
+                name="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                required
+              />
+              <button
+                type="button"
+                className="account-password-toggle"
+                aria-label={
+                  isPasswordVisible
+                    ? 'Masquer le mot de passe'
+                    : 'Afficher le mot de passe'
+                }
+                aria-pressed={isPasswordVisible}
+                onClick={() =>
+                  setIsPasswordVisible((isVisible) => !isVisible)
+                }
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  width="20"
+                  height="20"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z" />
+                  <circle cx="12" cy="12" r="2.5" />
+                  {isPasswordVisible && <path d="m4 4 16 16" />}
+                </svg>
+              </button>
+            </span>
           </label>
           {error && (
             <p className="account-login-error" role="alert">

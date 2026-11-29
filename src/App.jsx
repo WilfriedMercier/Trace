@@ -765,9 +765,20 @@ export default function App() {
           })),
         )
         if (hikes.length > 0) {
-          setActiveProfileFileId(hikes[0].id)
+          const fileIds = hikes.map((hike) => hike.id)
+          if (hikes.length > 1) {
+            setFolderProfile({
+              name,
+              fileIds,
+              folderId: 'shared-link',
+            })
+            setActiveProfileFileId(null)
+          } else {
+            setFolderProfile(null)
+            setActiveProfileFileId(hikes[0].id)
+          }
           setCenterTarget({
-            fileIds: hikes.map((hike) => hike.id),
+            fileIds,
             reserveProfileSpace: true,
           })
         }
@@ -1361,7 +1372,7 @@ export default function App() {
 
   return (
     <div
-      className={`app${isDrawingPath ? ' is-drawing-path' : ''}`}
+      className={`app${isDrawingPath ? ' is-drawing-path' : ''}${shareToken ? ' is-shared' : ''}`}
       data-theme={theme}
     >
       <div className="map-wrapper">
@@ -1432,38 +1443,9 @@ export default function App() {
             }
           />
         )}
-        {shareToken && (
-          <div className="shared-banner" role="region" aria-label="Lien partagé">
-            {sharedInfo.error ? (
-              <p className="shared-banner-error" role="alert">
-                {sharedInfo.error}
-              </p>
-            ) : (
-              <>
-                <p className="shared-banner-title">{sharedInfo.name}</p>
-                {tracks.length > 1 && (
-                  <div className="shared-hikes">
-                    {tracks.map((track, index) => (
-                      <button
-                        key={track.fileId}
-                        type="button"
-                        className={`shared-hike${track.fileId === activeProfileFileId ? ' is-active' : ''}`}
-                        style={{ '--track-color': track.color }}
-                        onClick={() => {
-                          setFolderProfile(null)
-                          setActiveProfileFileId(track.fileId)
-                          centerOnTrack(track.fileId)
-                          setHoveredPoint(null)
-                        }}
-                      >
-                        <span className="shared-hike-dot" aria-hidden="true" />
-                        {track.displayName ?? track.fileName ?? `Randonnée ${index + 1}`}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </>
-            )}
+        {shareToken && sharedInfo.error && (
+          <div className="shared-error-banner" role="alert">
+            {sharedInfo.error}
           </div>
         )}
         {!shareToken && (
@@ -1547,6 +1529,17 @@ export default function App() {
             onNextTrack={
               folderProfile && folderProfileTracks.length > 1
                 ? () => navigateFolderProfile(1)
+                : undefined
+            }
+            trackList={
+              shareToken && folderProfile
+                ? folderProfileTracks
+                : undefined
+            }
+            activeTrackId={activeProfileFileId}
+            onSelectTrack={
+              shareToken && folderProfile
+                ? selectFolderProfile
                 : undefined
             }
             onClose={shareToken ? undefined : handleProfileClose}
