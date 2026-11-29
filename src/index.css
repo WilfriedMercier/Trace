@@ -23,6 +23,30 @@ body {
   inset: 0;
 }
 
+.gr-route-popup h3 {
+  margin: 0 0 10px;
+  color: #7a1010;
+  font-size: 0.95rem;
+}
+
+.gr-route-popup > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 18px;
+  margin-top: 6px;
+  font-size: 0.8rem;
+}
+
+.gr-route-popup > div span {
+  color: #667085;
+}
+
+.gr-route-popup small {
+  display: block;
+  margin-top: 12px;
+  color: #667085;
+}
+
 .drawing-route-loading {
   position: absolute;
   inset: 0;

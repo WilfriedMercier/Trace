@@ -2,6 +2,10 @@ const WMTS_ENDPOINT =
   'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0'
 
 const IGN_ATTRIBUTION = '<a href="https://cartes.gouv.fr">cartes.gouv.fr</a> © IGN'
+const OSM_ATTRIBUTION =
+  '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · ODbL'
+const GR_PREVIEW =
+  'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 fill=%22%23edf2e8%22/%3E%3Cpath d=%22M-4 51C14 41 12 18 32 25S45 47 68 9%22 fill=%22none%22 stroke=%22%23fff%22 stroke-width=%227%22/%3E%3Cpath d=%22M-4 51C14 41 12 18 32 25S45 47 68 9%22 fill=%22none%22 stroke=%22%23c92a2a%22 stroke-width=%224%22/%3E%3C/svg%3E'
 
 function getTileUrl(layer, format, style = 'normal', matrixSet = 'PM') {
   return (
@@ -121,6 +125,57 @@ export const baseLayers = {
 }
 
 export const overlayLayers = {
+  grRoutes: {
+    name: 'GR (OpenStreetMap)',
+    preview: GR_PREVIEW,
+    source: {
+      type: 'geojson',
+      data: '/data/gr-osm-france.geojson',
+      attribution: OSM_ATTRIBUTION,
+      tolerance: 1,
+    },
+    layer: {
+      type: 'line',
+      paint: {
+        'line-color': '#c92a2a',
+        'line-width': [
+          'interpolate',
+          ['linear'],
+          ['zoom'],
+          5,
+          1.5,
+          10,
+          2.5,
+          14,
+          4,
+        ],
+        'line-opacity': 0.9,
+      },
+      layout: {
+        'line-cap': 'round',
+        'line-join': 'round',
+      },
+      minzoom: 5,
+    },
+    labelLayer: {
+      type: 'symbol',
+      layout: {
+        'symbol-placement': 'line',
+        'symbol-spacing': 420,
+        'text-field': ['coalesce', ['get', 'ref'], ['get', 'name'], 'GR'],
+        'text-font': ['Noto Sans Regular'],
+        'text-size': 12,
+        'text-offset': [0, 1.1],
+        'text-allow-overlap': false,
+      },
+      paint: {
+        'text-color': '#7a1010',
+        'text-halo-color': '#ffffff',
+        'text-halo-width': 2,
+      },
+      minzoom: 9,
+    },
+  },
   roads: {
     name: 'Routes',
     preview: getPreviewUrl(

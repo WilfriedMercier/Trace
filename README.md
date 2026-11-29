@@ -123,6 +123,16 @@ elevation profile (`GET /api/shared/:token`).
 
 ## Run
 
+## GR routes
+
+The **GR (OpenStreetMap)** overlay uses a bundled extract of French national
+walking routes from magOSM, itself derived daily from OpenStreetMap. The local
+GeoJSON is simplified for browser rendering and loaded without runtime calls to
+OpenStreetMap or magOSM. Refresh it with `npm run update-gr-routes`.
+
+Data: © OpenStreetMap contributors, licensed under the ODbL. The required
+attribution is displayed with the map overlay.
+
 ```bash
 npm install
 npm run dev

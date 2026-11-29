@@ -3,6 +3,7 @@ import {
   LngLatBounds,
   Map as MapLibreMap,
   NavigationControl,
+  Popup,
   setWorkerUrl,
 } from 'maplibre-gl'
 import MapLibreWorker from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
@@ -40,6 +41,7 @@ const DRAWING_DOUBLE_CLICK_TOLERANCE = 14
 const DRAWING_ROUTE_DEBOUNCE_MS = 600
 const DRAWING_ROUTE_TIMEOUT_MS = 20000
 const DIRECTION_ARROW_IMAGE_ID = 'track-direction-arrow'
+const GR_HIGHLIGHT_LAYER_ID = 'grRoutes-highlight'
 
 function getTrackEndpoints(track) {
   const features = track?.geojson.features ?? []
@@ -139,7 +141,6 @@ function getDrawingRouteWithElevations(
     const elevation = map.queryTerrainElevation(coordinate)
     return Number.isFinite(elevation) ? elevation / exaggeration : null
   })
-
   let minimumIndex = 0
   waypoints.forEach((waypoint) => {
     let nearestIndex = minimumIndex
@@ -444,6 +445,7 @@ function buildStyle() {
   
   return {
     version: 8,
+    glyphs: 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf',
     sources: sources,
     layers: [
       ...baseEntries.map(([key], index) => ({
@@ -455,11 +457,54 @@ function buildStyle() {
       })),
       ...overlayEntries.map(([key]) => ({
         id: key,
-        type: 'raster',
         source: key,
-        paint: {},
-        layout: { visibility: 'none' },
+        ...(overlayLayers[key].layer ?? {
+          type: 'raster',
+          paint: {},
+        }),
+        layout: {
+          ...(overlayLayers[key].layer?.layout ?? {}),
+          visibility: 'none',
+        },
       })),
+      {
+        id: GR_HIGHLIGHT_LAYER_ID,
+        type: 'line',
+        source: 'grRoutes',
+        filter: ['==', ['get', 'id'], -1],
+        paint: {
+          'line-color': '#b42318',
+          'line-width': [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            5,
+            4,
+            10,
+            6,
+            14,
+            9,
+          ],
+          'line-opacity': 1,
+        },
+        layout: {
+          'line-cap': 'round',
+          'line-join': 'round',
+          visibility: 'none',
+        },
+        minzoom: 5,
+      },
+      ...overlayEntries
+        .filter(([, layer]) => layer.labelLayer)
+        .map(([key, layer]) => ({
+          id: `${key}-label`,
+          source: key,
+          ...layer.labelLayer,
+          layout: {
+            ...layer.labelLayer.layout,
+            visibility: 'none',
+          },
+        })),
     ],
   }
 }
@@ -867,7 +912,22 @@ export default function Map({
           'visibility',
           activeOverlaysRef.current.includes(key) ? 'visible' : 'none',
         )
+        if (overlayLayers[key].labelLayer) {
+          map.setLayoutProperty(
+            `${key}-label`,
+            'visibility',
+            activeOverlaysRef.current.includes(key) ? 'visible' : 'none',
+          )
+        }
       })
+      map.setLayoutProperty(
+        GR_HIGHLIGHT_LAYER_ID,
+        'visibility',
+        activeOverlaysRef.current.includes('grRoutes') ? 'visible' : 'none',
+      )
+      if (!activeOverlaysRef.current.includes('grRoutes')) {
+        map.setFilter(GR_HIGHLIGHT_LAYER_ID, ['==', ['get', 'id'], -1])
+      }
       map.addSource(TRACK_SOURCE_ID, {
         type: 'geojson',
         data: getTrackFeatureCollection(tracksRef.current),
@@ -1041,6 +1101,79 @@ export default function Map({
     map.on('mousedown', handleDrawingPointMouseDown)
     map.on('mousemove', handleDrawingMapMove)
     map.on('mouseup', handleDrawingPointMouseUp)
+    const grPopup = new Popup({
+      closeButton: true,
+      closeOnClick: true,
+      maxWidth: '300px',
+    })
+    grPopup.on('close', () => {
+      map.setFilter(GR_HIGHLIGHT_LAYER_ID, ['==', ['get', 'id'], -1])
+    })
+    const handleGrClick = (event) => {
+      if (!activeOverlaysRef.current.includes('grRoutes')) return
+      const features = map.queryRenderedFeatures(event.point, {
+        layers: ['grRoutes'],
+      })
+      const properties = features[0]?.properties
+      if (!properties) return
+      map.setFilter(GR_HIGHLIGHT_LAYER_ID, [
+        '==',
+        ['get', 'id'],
+        Number(properties.id),
+      ])
+      map.setLayoutProperty(GR_HIGHLIGHT_LAYER_ID, 'visibility', 'visible')
+
+      const distance =
+        Number.parseFloat(properties.distance) ||
+        Number.parseFloat(properties.calculatedDistance)
+      const title = [properties.ref, properties.name]
+        .filter(Boolean)
+        .filter((value, index, values) => values.indexOf(value) === index)
+        .join(' — ')
+      const content = document.createElement('div')
+      content.className = 'gr-route-popup'
+
+      const heading = document.createElement('h3')
+      heading.textContent = title || 'Sentier de grande randonnée'
+      content.append(heading)
+
+      const rows = [
+        ['Distance', Number.isFinite(distance) ? `${distance.toFixed(1)} km` : null],
+        ['Gestionnaire', properties.operator],
+        [
+          'Mise à jour OSM',
+          properties.updatedAt
+            ? new Date(properties.updatedAt).toLocaleDateString('fr-FR')
+            : null,
+        ],
+      ].filter(([, value]) => value)
+      rows.forEach(([label, value]) => {
+        const row = document.createElement('div')
+        const labelElement = document.createElement('span')
+        const valueElement = document.createElement('strong')
+        labelElement.textContent = label
+        valueElement.textContent = value
+        row.append(labelElement, valueElement)
+        content.append(row)
+      })
+
+      const source = document.createElement('small')
+      source.textContent = 'OpenStreetMap · données ODbL'
+      content.append(source)
+      grPopup.setLngLat(event.lngLat).setDOMContent(content).addTo(map)
+    }
+    const handleGrMouseMove = (event) => {
+      if (
+        isDrawingPathRef.current ||
+        !activeOverlaysRef.current.includes('grRoutes')
+      ) return
+      const hasRoute = map
+        .queryRenderedFeatures(event.point, { layers: ['grRoutes'] })
+        .length > 0
+      map.getCanvas().style.cursor = hasRoute ? 'pointer' : ''
+    }
+    map.on('click', handleGrClick)
+    map.on('mousemove', handleGrMouseMove)
     const handleWindowMouseUp = () => {
       if (draggingPointIndexRef.current !== null) {
         handleDrawingPointMouseUp()
@@ -1059,6 +1192,9 @@ export default function Map({
       map.off('mousedown', handleDrawingPointMouseDown)
       map.off('mousemove', handleDrawingMapMove)
       map.off('mouseup', handleDrawingPointMouseUp)
+      map.off('click', handleGrClick)
+      map.off('mousemove', handleGrMouseMove)
+      grPopup.remove()
       window.removeEventListener('mouseup', handleWindowMouseUp)
       canvasContainer.removeEventListener('wheel', handleTrackpadRotation, true)
       map.remove()
@@ -1096,6 +1232,13 @@ export default function Map({
         'visibility',
         activeOverlays.includes(key) ? 'visible' : 'none',
       )
+      if (overlayLayers[key].labelLayer) {
+        map.setLayoutProperty(
+          `${key}-label`,
+          'visibility',
+          activeOverlays.includes(key) ? 'visible' : 'none',
+        )
+      }
     })
   }, [activeOverlays])
 
