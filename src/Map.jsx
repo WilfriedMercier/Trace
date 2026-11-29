@@ -18,6 +18,7 @@ const FRANCE_CENTER = [2.453485, 46.603354]
 const FRANCE_ZOOM = 6
 const TRACKPAD_ROTATION_RATE = 0.15
 const TRACK_SOURCE_ID = 'imported-tracks'
+const TRACK_CASING_LAYER_ID = 'imported-tracks-casing'
 const TRACK_LAYER_ID = 'imported-tracks-line'
 const TRACK_DIRECTION_LAYER_ID = 'imported-tracks-direction'
 const HOVERED_POINT_SOURCE_ID = 'hovered-track-point'
@@ -870,6 +871,20 @@ export default function Map({
       map.addSource(TRACK_SOURCE_ID, {
         type: 'geojson',
         data: getTrackFeatureCollection(tracksRef.current),
+      })
+      map.addLayer({
+        id: TRACK_CASING_LAYER_ID,
+        type: 'line',
+        source: TRACK_SOURCE_ID,
+        paint: {
+          'line-color': '#ffffff',
+          'line-width': 7,
+          'line-opacity': 0.9,
+        },
+        layout: {
+          'line-cap': 'round',
+          'line-join': 'round',
+        },
       })
       map.addLayer({
         id: TRACK_LAYER_ID,
