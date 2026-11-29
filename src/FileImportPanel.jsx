@@ -1231,7 +1231,7 @@ export default function FileImportPanel({
                                 folder.id,
                             )
                             .map((fileName) => fileName.toLocaleLowerCase())
-                          onCenterFolder(fileIds)
+                          onCenterFolder(fileIds, folder.name)
                           setIsOpen(false)
                         }}
                       >

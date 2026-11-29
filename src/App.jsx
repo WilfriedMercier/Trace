@@ -12,6 +12,7 @@ import FileImportPanel from './FileImportPanel.jsx'
 import ElevationProfilePanel from './ElevationProfilePanel.jsx'
 import MagicLinkPanel from './MagicLinkPanel.jsx'
 import { createTrackGeoJson, serializeTrackFile } from './trackFiles.js'
+import { combineTracksForElevationProfile } from './elevationProfile.js'
 import { baseLayers, overlayLayers } from './layers.js'
 import {
   createFolderRecord,
@@ -690,6 +691,7 @@ export default function App() {
   const layoutTimerRef = useRef(null)
   const [centerTarget, setCenterTarget] = useState(null)
   const [activeProfileFileId, setActiveProfileFileId] = useState(null)
+  const [folderProfile, setFolderProfile] = useState(null)
   const [profilePanelHeight, setProfilePanelHeight] = useState(null)
   const [hoveredPoint, setHoveredPoint] = useState(null)
   const [isDrawingPath, setIsDrawingPath] = useState(false)
@@ -832,11 +834,31 @@ export default function App() {
   const activeProfileTrack = tracks.find(
     (track) => track.fileId === activeProfileFileId,
   )
+  const folderProfileTracks = useMemo(() => {
+    if (!folderProfile) return []
+    return folderProfile.fileIds
+      .map((fileId) => tracks.find((track) => track.fileId === fileId))
+      .filter(Boolean)
+  }, [folderProfile, tracks])
+  const totalFolderTrack = useMemo(
+    () =>
+      folderProfile && folderProfileTracks.length > 0
+        ? combineTracksForElevationProfile(
+            folderProfileTracks,
+            folderProfile.name,
+          )
+        : null,
+    [folderProfile, folderProfileTracks],
+  )
   const drawingTrack = useMemo(
     () => createDrawingTrack(drawingRoute),
     [drawingRoute],
   )
-  const profileTrack = isDrawingPath ? drawingTrack : activeProfileTrack
+  const profileTrack = isDrawingPath
+    ? drawingTrack
+    : folderProfile
+      ? activeProfileTrack ?? totalFolderTrack
+      : activeProfileTrack
 
   const handleTerrainToggle = (enabled) => {
     if (enabled) setElevationFactor(1)
@@ -855,6 +877,32 @@ export default function App() {
 
   const centerOnTrack = (fileId) => {
     centerOnTracks([fileId], true)
+  }
+
+  const selectFolderProfile = (selectionId) => {
+    setActiveProfileFileId(selectionId)
+    setHoveredPoint(null)
+    if (!folderProfile) return
+    if (selectionId === null) {
+      centerOnTracks(folderProfile.fileIds, true)
+    } else {
+      centerOnTrack(selectionId)
+    }
+  }
+
+  const navigateFolderProfile = (direction) => {
+    if (!folderProfile || folderProfileTracks.length < 2) return
+    const selectionIds = [
+      null,
+      ...folderProfileTracks.map(({ fileId }) => fileId),
+    ]
+    const currentIndex = Math.max(
+      0,
+      selectionIds.indexOf(activeProfileFileId),
+    )
+    const nextIndex =
+      (currentIndex + direction + selectionIds.length) % selectionIds.length
+    selectFolderProfile(selectionIds[nextIndex])
   }
 
   // Database writes run one after the other so they reach the server in the
@@ -930,6 +978,7 @@ export default function App() {
     setHikeResetSignal((signal) => signal + 1)
     setCenterTarget(null)
     setActiveProfileFileId(null)
+    setFolderProfile(null)
     setHoveredPoint(null)
     setIsDrawingPath(false)
     setDrawingPoints([])
@@ -1003,6 +1052,7 @@ export default function App() {
     }
 
     setActiveProfileFileId(null)
+    setFolderProfile(null)
     setHoveredPoint(null)
     setActiveControl(null)
     setDrawingPoints([])
@@ -1046,6 +1096,7 @@ export default function App() {
     }
 
     setActiveProfileFileId(null)
+    setFolderProfile(null)
     setHoveredPoint(null)
   }
 
@@ -1355,6 +1406,7 @@ export default function App() {
             links={magicLinks}
             tracks={tracks}
             onCenterHike={(fileId) => {
+              setFolderProfile(null)
               centerOnTrack(fileId)
               setActiveProfileFileId(fileId)
               setHoveredPoint(null)
@@ -1384,6 +1436,7 @@ export default function App() {
                         className={`shared-hike${track.fileId === activeProfileFileId ? ' is-active' : ''}`}
                         style={{ '--track-color': track.color }}
                         onClick={() => {
+                          setFolderProfile(null)
                           setActiveProfileFileId(track.fileId)
                           centerOnTrack(track.fileId)
                           setHoveredPoint(null)
@@ -1430,12 +1483,15 @@ export default function App() {
           onExportFile={exportTrack}
           onDeleteFile={deleteTrack}
           onCenterFile={(fileId) => {
+            setFolderProfile(null)
             centerOnTrack(fileId)
             setActiveProfileFileId(fileId)
             setHoveredPoint(null)
           }}
-          onCenterFolder={(fileIds) => {
-            centerOnTracks(fileIds, Boolean(activeProfileTrack))
+          onCenterFolder={(fileIds, name) => {
+            setFolderProfile({ name, fileIds })
+            setActiveProfileFileId(null)
+            centerOnTracks(fileIds, true)
             setHoveredPoint(null)
           }}
         />
@@ -1465,7 +1521,19 @@ export default function App() {
             onCenter={
               isDrawingPath
                 ? undefined
-                : () => centerOnTrack(activeProfileTrack.fileId)
+                : activeProfileTrack
+                  ? () => centerOnTrack(activeProfileTrack.fileId)
+                  : () => centerOnTracks(folderProfileTracks.map(({ fileId }) => fileId), true)
+            }
+            onPreviousTrack={
+              folderProfile && folderProfileTracks.length > 1
+                ? () => navigateFolderProfile(-1)
+                : undefined
+            }
+            onNextTrack={
+              folderProfile && folderProfileTracks.length > 1
+                ? () => navigateFolderProfile(1)
+                : undefined
             }
             onClose={shareToken ? undefined : handleProfileClose}
             isCollapsible={Boolean(shareToken)}

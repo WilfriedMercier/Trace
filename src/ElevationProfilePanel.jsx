@@ -63,6 +63,8 @@ export default function ElevationProfilePanel({
   height,
   onHeightChange,
   isDrawingPath = false,
+  onPreviousTrack,
+  onNextTrack,
   canUndoDrawingChange = false,
   canRedoDrawingChange = false,
   canSaveDrawing = false,
@@ -149,13 +151,31 @@ export default function ElevationProfilePanel({
     x: getX(sample.distance),
     y: getY(sample.elevation),
   }))
-  const linePath = chartPoints
-    .map((point, index) => `${index === 0 ? 'M' : 'L'}${point.x},${point.y}`)
-    .join(' ')
-  const areaPath =
-    chartPoints.length > 0
-      ? `${linePath} L${chartPoints.at(-1).x},${chartSize.height - CHART_MARGIN.bottom} L${chartPoints[0].x},${chartSize.height - CHART_MARGIN.bottom} Z`
+  const chartSegments = chartPoints.reduce((segments, point, index) => {
+    const segmentIndex = profile[index].segmentIndex
+    const currentSegment = segments.at(-1)
+    if (!currentSegment || currentSegment.segmentIndex !== segmentIndex) {
+      segments.push({ segmentIndex, points: [point] })
+    } else {
+      currentSegment.points.push(point)
+    }
+    return segments
+  }, [])
+  const linePaths = chartSegments.map(
+    ({ points }) =>
+      points
+        .map(
+          (point, index) =>
+            `${index === 0 ? 'M' : 'L'}${point.x},${point.y}`,
+        )
+        .join(' '),
+  )
+  const areaPaths = chartSegments.map(({ points }, index) => {
+    const linePath = linePaths[index]
+    return points.length > 0
+      ? `${linePath} L${points.at(-1).x},${chartSize.height - CHART_MARGIN.bottom} L${points[0].x},${chartSize.height - CHART_MARGIN.bottom} Z`
       : ''
+  })
   const hoveredSample =
     hoveredIndex === null ? null : profile[hoveredIndex]
   const hoveredChartPoint =
@@ -278,6 +298,52 @@ export default function ElevationProfilePanel({
           )}
         </div>
         <div className="elevation-profile-header-actions">
+          {onPreviousTrack && onNextTrack && (
+            <>
+              <button
+                type="button"
+                className="elevation-profile-header-action elevation-profile-navigation"
+                aria-label="Profil précédent"
+                title="Profil précédent"
+                onClick={onPreviousTrack}
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  width="18"
+                  height="18"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="m15 18-6-6 6-6" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                className="elevation-profile-header-action elevation-profile-navigation"
+                aria-label="Profil suivant"
+                title="Profil suivant"
+                onClick={onNextTrack}
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  width="18"
+                  height="18"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="m9 18 6-6-6-6" />
+                </svg>
+              </button>
+            </>
+          )}
           {isDrawingPath && (
             <button
               type="button"
@@ -612,8 +678,20 @@ export default function ElevationProfilePanel({
             )
           })}
 
-          <path className="elevation-profile-area" d={areaPath} />
-          <path className="elevation-profile-line" d={linePath} />
+          {areaPaths.map((path, index) => (
+            <path
+              className="elevation-profile-area"
+              d={path}
+              key={`area-${chartSegments[index].segmentIndex}`}
+            />
+          ))}
+          {linePaths.map((path, index) => (
+            <path
+              className="elevation-profile-line"
+              d={path}
+              key={`line-${chartSegments[index].segmentIndex}`}
+            />
+          ))}
           {chartPoints.length === 1 && (
             <circle
               className="elevation-profile-waypoint"

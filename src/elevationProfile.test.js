@@ -1,6 +1,61 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { summarizeTrack } from './elevationProfile.js'
+import {
+  buildElevationProfile,
+  combineTracksForElevationProfile,
+  summarizeTrack,
+} from './elevationProfile.js'
+
+test('combines folder hikes into horizontally adjacent profile segments', () => {
+  const combined = combineTracksForElevationProfile(
+    [
+      {
+        fileId: 'hike-a',
+        color: '#123456',
+        geojson: {
+          features: [
+            {
+              geometry: {
+                coordinates: [
+                  [0, 0, 100],
+                  [0.001, 0, 110],
+                ],
+              },
+            },
+          ],
+        },
+      },
+      {
+        fileId: 'hike-b',
+        color: '#654321',
+        geojson: {
+          features: [
+            {
+              geometry: {
+                coordinates: [
+                  [10, 0, 200],
+                  [10.001, 0, 195],
+                ],
+              },
+            },
+          ],
+        },
+      },
+    ],
+    'Montagne',
+  )
+
+  const profile = buildElevationProfile(combined)
+
+  assert.equal(combined.displayName, 'Total — Montagne')
+  assert.deepEqual(
+    profile.map(({ segmentIndex }) => segmentIndex),
+    [0, 0, 1, 1],
+  )
+  assert.equal(profile[2].distance, profile[1].distance)
+  assert.equal(profile[2].ascent, 10)
+  assert.equal(profile.at(-1).descent, 5)
+})
 
 test('summarizeTrack totals disconnected segments and their average grades', () => {
   const track = {

@@ -58,7 +58,7 @@ export function buildElevationProfile(track) {
   let ascent = 0
   let descent = 0
 
-  track.geojson.features.forEach((feature) => {
+  track.geojson.features.forEach((feature, segmentIndex) => {
     let previousPosition = null
 
     feature.geometry.coordinates.forEach((position) => {
@@ -75,12 +75,34 @@ export function buildElevationProfile(track) {
         elevation: position[2],
         ascent,
         descent,
+        segmentIndex,
       })
       previousPosition = position
     })
   })
 
   return samples
+}
+
+export function combineTracksForElevationProfile(tracks, name) {
+  return {
+    fileId: 'folder-total',
+    fileName: 'Total.geojson',
+    displayName: `Total — ${name}`,
+    color: tracks[0]?.color ?? '#d12f2f',
+    geojson: {
+      type: 'FeatureCollection',
+      features: tracks.flatMap((track) =>
+        track.geojson.features.map((feature) => ({
+          ...feature,
+          properties: {
+            ...feature.properties,
+            fileId: track.fileId,
+          },
+        })),
+      ),
+    },
+  }
 }
 
 export function summarizeTrack(track) {
