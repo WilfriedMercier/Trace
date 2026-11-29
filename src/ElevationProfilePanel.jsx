@@ -155,7 +155,11 @@ export default function ElevationProfilePanel({
     const segmentIndex = profile[index].segmentIndex
     const currentSegment = segments.at(-1)
     if (!currentSegment || currentSegment.segmentIndex !== segmentIndex) {
-      segments.push({ segmentIndex, points: [point] })
+      segments.push({
+        segmentIndex,
+        color: profile[index].color,
+        points: [point],
+      })
     } else {
       currentSegment.points.push(point)
     }
@@ -176,6 +180,20 @@ export default function ElevationProfilePanel({
       ? `${linePath} L${points.at(-1).x},${chartSize.height - CHART_MARGIN.bottom} L${points[0].x},${chartSize.height - CHART_MARGIN.bottom} Z`
       : ''
   })
+  const hikeTransitions = profile.reduce((transitions, sample, index) => {
+    const previous = profile[index - 1]
+    if (
+      previous?.fileId &&
+      sample.fileId &&
+      previous.fileId !== sample.fileId
+    ) {
+      transitions.push({
+        fileId: sample.fileId,
+        x: chartPoints[index].x,
+      })
+    }
+    return transitions
+  }, [])
   const hoveredSample =
     hoveredIndex === null ? null : profile[hoveredIndex]
   const hoveredChartPoint =
@@ -683,6 +701,11 @@ export default function ElevationProfilePanel({
               className="elevation-profile-area"
               d={path}
               key={`area-${chartSegments[index].segmentIndex}`}
+              style={
+                chartSegments[index].color
+                  ? { fill: chartSegments[index].color }
+                  : undefined
+              }
             />
           ))}
           {linePaths.map((path, index) => (
@@ -690,7 +713,28 @@ export default function ElevationProfilePanel({
               className="elevation-profile-line"
               d={path}
               key={`line-${chartSegments[index].segmentIndex}`}
+              style={
+                chartSegments[index].color
+                  ? { stroke: chartSegments[index].color }
+                  : undefined
+              }
             />
+          ))}
+          {hikeTransitions.map(({ fileId, x }) => (
+            <g
+              className="elevation-profile-transition"
+              key={`transition-${fileId}-${x}`}
+            >
+              <line
+                x1={x}
+                x2={x}
+                y1={CHART_MARGIN.top}
+                y2={chartSize.height - CHART_MARGIN.bottom}
+              />
+              <path
+                d={`M${x - 4},${CHART_MARGIN.top} L${x + 4},${CHART_MARGIN.top} L${x},${CHART_MARGIN.top + 6} Z`}
+              />
+            </g>
           ))}
           {chartPoints.length === 1 && (
             <circle

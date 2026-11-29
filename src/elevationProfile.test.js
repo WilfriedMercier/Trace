@@ -52,6 +52,14 @@ test('combines folder hikes into horizontally adjacent profile segments', () => 
     profile.map(({ segmentIndex }) => segmentIndex),
     [0, 0, 1, 1],
   )
+  assert.deepEqual(
+    profile.map(({ fileId }) => fileId),
+    ['hike-a', 'hike-a', 'hike-b', 'hike-b'],
+  )
+  assert.deepEqual(
+    profile.map(({ color }) => color),
+    ['#123456', '#123456', '#654321', '#654321'],
+  )
   assert.equal(profile[2].distance, profile[1].distance)
   assert.equal(profile[2].ascent, 10)
   assert.equal(profile.at(-1).descent, 5)

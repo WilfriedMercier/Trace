@@ -1253,6 +1253,12 @@ body {
   background: #f9fafb;
 }
 
+.file-import-folder-action[aria-expanded='true'],
+.file-import-details-toggle[aria-expanded='true'] {
+  background: #eaf2ff;
+  color: #0b57d0;
+}
+
 .file-import-folder.is-drop-target {
   border-color: #0b57d0;
   background: #eff6ff;
@@ -1340,6 +1346,17 @@ body {
 .file-import-folder-action:disabled {
   cursor: not-allowed;
   opacity: 0.5;
+}
+
+.file-import-folder-details {
+  margin: 0 8px 8px;
+  padding: 8px;
+  border-radius: 6px;
+  background: #f9fafb;
+}
+
+.file-import-folder-details[hidden] {
+  display: none;
 }
 
 .file-import-folder-delete {
@@ -1667,14 +1684,6 @@ body {
 .file-import-center:focus-visible,
 .file-import-details-toggle:focus-visible {
   outline: 2px solid #0b57d0;
-}
-
-.file-import-details-toggle svg {
-  transition: transform 160ms ease;
-}
-
-.file-import-details-toggle[aria-expanded='true'] svg {
-  transform: rotate(180deg);
 }
 
 .file-import-file-details {
@@ -2083,6 +2092,21 @@ body {
   vector-effect: non-scaling-stroke;
 }
 
+.elevation-profile-transition line {
+  stroke: #475467;
+  stroke-dasharray: 3 3;
+  stroke-opacity: 0.7;
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.elevation-profile-transition path {
+  fill: #475467;
+  stroke: white;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
 .elevation-profile-cursor line {
   stroke: var(--track-color);
   stroke-dasharray: 4 3;
@@ -2400,6 +2424,7 @@ body {
 .app[data-theme='dark'] .file-import-search input,
 .app[data-theme='dark'] .file-import-file,
 .app[data-theme='dark'] .file-import-folder,
+.app[data-theme='dark'] .file-import-folder-details,
 .app[data-theme='dark'] .file-import-file-details,
 .app[data-theme='dark'] .file-import-statistic,
 .app[data-theme='dark'] .file-import-folder-search,
@@ -2554,8 +2579,15 @@ body {
   border-color: var(--dark-border);
 }
 
-.app[data-theme='dark'] .file-import-file-details {
+.app[data-theme='dark'] .file-import-file-details,
+.app[data-theme='dark'] .file-import-folder-details {
   background-color: var(--dark-surface-inset);
+}
+
+.app[data-theme='dark'] .file-import-folder-action[aria-expanded='true'],
+.app[data-theme='dark'] .file-import-details-toggle[aria-expanded='true'] {
+  background-color: #173a68;
+  color: #93c5fd;
 }
 
 .app[data-theme='dark'] .file-import-folder-header {

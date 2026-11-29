@@ -6,7 +6,10 @@ import {
   useRef,
   useState,
 } from 'react'
-import { summarizeTrack } from './elevationProfile.js'
+import {
+  combineTracksForElevationProfile,
+  summarizeTrack,
+} from './elevationProfile.js'
 import { parseTrackFile } from './trackFiles.js'
 import PanelResizeHandle from './PanelResizeHandle.jsx'
 
@@ -37,6 +40,37 @@ function formatElevation(elevation) {
 function formatGrade(grade) {
   if (grade === null) return '—'
   return `${grade > 0 ? '+' : ''}${grade.toFixed(1)}%`
+}
+
+function Statistics({ statistics, label }) {
+  if (!statistics) return null
+
+  return (
+    <div
+      className="file-import-statistics"
+      role="group"
+      aria-label={`Statistiques de ${label}`}
+    >
+      {[
+        ['Distance totale', formatDistance(statistics.distance)],
+        ['Dénivelé positif', formatElevation(statistics.ascent)],
+        ['Dénivelé négatif', formatElevation(statistics.descent)],
+        [
+          'Pente moyenne en montée',
+          formatGrade(statistics.averageUphillGrade),
+        ],
+        [
+          'Pente moyenne en descente',
+          formatGrade(statistics.averageDownhillGrade),
+        ],
+      ].map(([name, value]) => (
+        <div className="file-import-statistic" key={name}>
+          <span className="file-import-statistic-label">{name}</span>
+          <strong>{value}</strong>
+        </div>
+      ))}
+    </div>
+  )
 }
 
 function normalizeSearchText(value) {
@@ -206,6 +240,9 @@ export default function FileImportPanel({
   const [folderSortDirections, setFolderSortDirections] = useState({})
   const [collapsedFolders, setCollapsedFolders] = useState(() => new Set())
   const [expandedFiles, setExpandedFiles] = useState(() => new Set())
+  const [expandedFolderStats, setExpandedFolderStats] = useState(
+    () => new Set(),
+  )
   const [searchQuery, setSearchQuery] = useState('')
   const [sortDirection, setSortDirection] = useState(null)
   const [dropTarget, setDropTarget] = useState(null)
@@ -232,6 +269,7 @@ export default function FileImportPanel({
     setFolderSortDirections({})
     setCollapsedFolders(new Set())
     setExpandedFiles(new Set())
+    setExpandedFolderStats(new Set())
     setSearchQuery('')
     setSortDirection(null)
     setDropTarget(null)
@@ -909,6 +947,31 @@ export default function FileImportPanel({
     () => new Map(tracks.map((track) => [track.fileId, summarizeTrack(track)])),
     [tracks],
   )
+  const statisticsByFolderId = useMemo(
+    () =>
+      new Map(
+        folders.map((folder) => {
+          const folderTracks = files
+            .filter(
+              (fileId) =>
+                folderByFileId[fileId.toLocaleLowerCase()] === folder.id,
+            )
+            .map((fileId) =>
+              tracks.find((track) => track.fileId === fileId),
+            )
+            .filter(Boolean)
+          return [
+            folder.id,
+            folderTracks.length > 0
+              ? summarizeTrack(
+                  combineTracksForElevationProfile(folderTracks, folder.name),
+                )
+              : null,
+          ]
+        }),
+      ),
+    [files, folderByFileId, folders, tracks],
+  )
   const rootFiles = sortFileNames(
     files.filter(
       (fileName) =>
@@ -1139,7 +1202,9 @@ export default function FileImportPanel({
               if (entry.type === 'folder') {
                 const { folder, folderFileCount } = entry
                 const isExpanded = !collapsedFolders.has(folder.id)
-                const folderLabel = `${folderFileCount} randonnée${folderFileCount === 1 ? '' : 's'}`
+                const isStatsExpanded = expandedFolderStats.has(folder.id)
+                const statsId = `${listId}-folder-stats-${folder.id}`
+                const folderStatistics = statisticsByFolderId.get(folder.id)
                 const isOrderDropTarget =
                   folderOrderDropTarget?.folderId === folder.id
 
@@ -1214,9 +1279,6 @@ export default function FileImportPanel({
                       <span className="file-import-folder-name">
                         {folder.name}
                       </span>
-                      <span className="file-import-folder-count">
-                        {folderLabel}
-                      </span>
                       <button
                         type="button"
                         className="file-import-folder-action file-import-folder-center"
@@ -1231,7 +1293,7 @@ export default function FileImportPanel({
                                 folder.id,
                             )
                             .map((fileName) => fileName.toLocaleLowerCase())
-                          onCenterFolder(fileIds, folder.name)
+                          onCenterFolder(fileIds, folder.name, folder.id)
                           setIsOpen(false)
                         }}
                       >
@@ -1251,6 +1313,53 @@ export default function FileImportPanel({
                           <path d="M12 2v3m0 14v3M2 12h3m14 0h3" />
                         </svg>
                       </button>
+                      <button
+                        type="button"
+                        className="file-import-folder-action file-import-info"
+                        disabled={!folderStatistics}
+                        aria-label={`${isStatsExpanded ? 'Masquer' : 'Afficher'} les statistiques du dossier ${folder.name}`}
+                        aria-expanded={isStatsExpanded}
+                        aria-controls={statsId}
+                        title={`${isStatsExpanded ? 'Masquer' : 'Afficher'} les statistiques`}
+                        onClick={() =>
+                          setExpandedFolderStats((current) => {
+                            const next = new Set(current)
+                            if (!next.delete(folder.id)) next.add(folder.id)
+                            return next
+                          })
+                        }
+                      >
+                        <svg
+                          aria-hidden="true"
+                          viewBox="0 0 24 24"
+                          width="18"
+                          height="18"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.8"
+                          strokeLinecap="round"
+                        >
+                          <circle cx="12" cy="12" r="9" />
+                          <path d="M12 11v6" />
+                          <circle
+                            cx="12"
+                            cy="7.5"
+                            r="1"
+                            fill="currentColor"
+                            stroke="none"
+                          />
+                        </svg>
+                      </button>
+                    </div>
+                    <div
+                      id={statsId}
+                      className="file-import-folder-details"
+                      hidden={!isStatsExpanded || !folderStatistics}
+                    >
+                      <Statistics
+                        statistics={folderStatistics}
+                        label={folder.name}
+                      />
                     </div>
                   </li>
                 )
@@ -1525,9 +1634,10 @@ export default function FileImportPanel({
                     <button
                       type="button"
                       className="file-import-details-toggle"
-                      aria-label={`Afficher les informations pour ${displayName}`}
+                      aria-label={`${isExpanded ? 'Masquer' : 'Afficher'} les informations pour ${displayName}`}
                       aria-expanded={isExpanded}
                       aria-controls={detailsId}
+                      title={`${isExpanded ? 'Masquer' : 'Afficher'} les statistiques`}
                       onClick={() => toggleFileDetails(fileName)}
                     >
                       <svg
@@ -1541,7 +1651,15 @@ export default function FileImportPanel({
                         strokeLinecap="round"
                         strokeLinejoin="round"
                       >
-                        <path d="m6 9 6 6 6-6" />
+                        <circle cx="12" cy="12" r="9" />
+                        <path d="M12 11v6" />
+                        <circle
+                          cx="12"
+                          cy="7.5"
+                          r="1"
+                          fill="currentColor"
+                          stroke="none"
+                        />
                       </svg>
                     </button>
                   </div>
@@ -1666,43 +1784,10 @@ export default function FileImportPanel({
                     className="file-import-file-details"
                     hidden={!isExpanded || !statistics}
                   >
-                    {statistics && (
-                      <div
-                        className="file-import-statistics"
-                        role="group"
-                        aria-label={`Statistiques de ${displayName}`}
-                      >
-                        {[
-                          [
-                            'Distance totale',
-                            formatDistance(statistics.distance),
-                          ],
-                          [
-                            'Dénivelé positif',
-                            formatElevation(statistics.ascent),
-                          ],
-                          [
-                            'Dénivelé négatif',
-                            formatElevation(statistics.descent),
-                          ],
-                          [
-                            'Pente moyenne en montée',
-                            formatGrade(statistics.averageUphillGrade),
-                          ],
-                          [
-                            'Pente moyenne en descente',
-                            formatGrade(statistics.averageDownhillGrade),
-                          ],
-                        ].map(([label, value]) => (
-                          <div className="file-import-statistic" key={label}>
-                            <span className="file-import-statistic-label">
-                              {label}
-                            </span>
-                            <strong>{value}</strong>
-                          </div>
-                        ))}
-                      </div>
-                    )}
+                    <Statistics
+                      statistics={statistics}
+                      label={displayName}
+                    />
                   </div>
                 </li>
               )

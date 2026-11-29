@@ -939,6 +939,20 @@ export default function App() {
   }
 
   const persistLayout = (layout) => {
+    setFolderProfile((current) => {
+      if (!current) return current
+      const orderedFileIds = layout.hikes
+        .filter((hike) => hike.folderId === current.folderId)
+        .map((hike) => hike.id)
+      if (
+        orderedFileIds.length === current.fileIds.length &&
+        orderedFileIds.every((id, index) => id === current.fileIds[index])
+      ) {
+        return current
+      }
+      return { ...current, fileIds: orderedFileIds }
+    })
+
     if (!isLoggedInRef.current) return
     const key = JSON.stringify(layout)
     if (key === lastLayoutKeyRef.current) return
@@ -1488,8 +1502,8 @@ export default function App() {
             setActiveProfileFileId(fileId)
             setHoveredPoint(null)
           }}
-          onCenterFolder={(fileIds, name) => {
-            setFolderProfile({ name, fileIds })
+          onCenterFolder={(fileIds, name, folderId) => {
+            setFolderProfile({ name, fileIds, folderId })
             setActiveProfileFileId(null)
             centerOnTracks(fileIds, true)
             setHoveredPoint(null)

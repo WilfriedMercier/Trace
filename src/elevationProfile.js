@@ -76,6 +76,8 @@ export function buildElevationProfile(track) {
         ascent,
         descent,
         segmentIndex,
+        fileId: feature.properties?.fileId ?? null,
+        color: feature.properties?.color ?? null,
       })
       previousPosition = position
     })
@@ -98,6 +100,7 @@ export function combineTracksForElevationProfile(tracks, name) {
           properties: {
             ...feature.properties,
             fileId: track.fileId,
+            color: track.color,
           },
         })),
       ),
