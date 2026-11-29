@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 
 export const getMagicLinkUrl = (token) =>
   `${window.location.origin}/?share=${token}`
@@ -26,9 +26,34 @@ export default function MagicLinkPanel({
   onClose,
   onDelete,
   onCenterHike,
+  onReorderHikes,
 }) {
   const [copiedId, setCopiedId] = useState(null)
   const [expandedIds, setExpandedIds] = useState(() => new Set())
+  const [dropTarget, setDropTarget] = useState(null)
+  const draggedRef = useRef(null)
+
+  const reorder = (event, link, targetId) => {
+    event.preventDefault()
+    event.stopPropagation()
+    const source = draggedRef.current
+    if (!source || source.linkId !== link.id || source.hikeId === targetId) {
+      setDropTarget(null)
+      return
+    }
+
+    const position =
+      event.clientY < event.currentTarget.getBoundingClientRect().top +
+        event.currentTarget.getBoundingClientRect().height / 2
+        ? 'before'
+        : 'after'
+    const nextIds = link.hikeIds.filter((id) => id !== source.hikeId)
+    const targetIndex = nextIds.indexOf(targetId)
+    nextIds.splice(targetIndex + (position === 'after' ? 1 : 0), 0, source.hikeId)
+    onReorderHikes(link.id, nextIds)
+    draggedRef.current = null
+    setDropTarget(null)
+  }
 
   const toggle = (id) =>
     setExpandedIds((current) => {
@@ -136,7 +161,53 @@ export default function MagicLinkPanel({
                       track?.fileName?.replace(/\.(geojson|json|gpx)$/i, '') ||
                       hikeId
                     return (
-                      <li key={hikeId} className="magic-link-hike">
+                      <li
+                        key={hikeId}
+                        className={`magic-link-hike${dropTarget?.linkId === link.id && dropTarget?.hikeId === hikeId ? ` is-drop-target-${dropTarget.position}` : ''}`}
+                        onDragOver={(event) => {
+                          event.preventDefault()
+                          event.stopPropagation()
+                          const bounds = event.currentTarget.getBoundingClientRect()
+                          setDropTarget({
+                            linkId: link.id,
+                            hikeId,
+                            position:
+                              event.clientY < bounds.top + bounds.height / 2
+                                ? 'before'
+                                : 'after',
+                          })
+                        }}
+                        onDrop={(event) => reorder(event, link, hikeId)}
+                      >
+                        <span
+                          className="magic-link-hike-drag-handle"
+                          draggable
+                          aria-label={`Déplacer ${name}`}
+                          onDragStart={(event) => {
+                            draggedRef.current = { linkId: link.id, hikeId }
+                            event.dataTransfer.effectAllowed = 'move'
+                            event.dataTransfer.setData('text/plain', hikeId)
+                          }}
+                          onDragEnd={() => {
+                            draggedRef.current = null
+                            setDropTarget(null)
+                          }}
+                        >
+                          <svg
+                            aria-hidden="true"
+                            viewBox="0 0 16 20"
+                            width="12"
+                            height="16"
+                            fill="currentColor"
+                          >
+                            <circle cx="5" cy="4" r="1.2" />
+                            <circle cx="11" cy="4" r="1.2" />
+                            <circle cx="5" cy="10" r="1.2" />
+                            <circle cx="11" cy="10" r="1.2" />
+                            <circle cx="5" cy="16" r="1.2" />
+                            <circle cx="11" cy="16" r="1.2" />
+                          </svg>
+                        </span>
                         <span
                           className="shared-hike-dot"
                           style={{ '--track-color': track?.color }}

@@ -257,9 +257,20 @@ test('persists per-user folders and hikes identified by UUIDs', async (t) => {
   }
   assert.notEqual(tokens[0], tokens[1])
 
+  assert.equal(
+    (
+      await call(
+        cookieA,
+        'PATCH',
+        `/api/library/magic-links/${linkOne}`,
+        { hikeIds: [hikeB, hikeA] },
+      )
+    ).status,
+    200,
+  )
   const shared = await (await fetch(`${origin}/api/shared/${tokens[0]}`)).json()
   assert.equal(shared.name, 'Sortie')
-  assert.deepEqual(shared.hikes.map(({ id }) => id), [hikeA, hikeB])
+  assert.deepEqual(shared.hikes.map(({ id }) => id), [hikeB, hikeA])
   assert.equal((await fetch(`${origin}/api/shared/${'x'.repeat(43)}`)).status, 404)
   assert.equal((await call(cookieB, 'DELETE', `/api/library/magic-links/${linkTwo}`)).status, 200)
   assert.equal((await fetch(`${origin}/api/shared/${tokens[1]}`)).status, 200)

@@ -44,5 +44,8 @@ export const createMagicLinkRecord = (link) =>
 export const deleteMagicLinkRecord = (id) =>
   request('DELETE', `/api/library/magic-links/${id}`)
 
+export const updateMagicLinkOrder = (id, hikeIds) =>
+  request('PATCH', `/api/library/magic-links/${id}`, { hikeIds })
+
 export const fetchSharedLink = (token) =>
   request('GET', `/api/shared/${encodeURIComponent(token)}`)

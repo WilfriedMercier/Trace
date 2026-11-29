@@ -26,6 +26,7 @@ import {
   renameFolderRecord,
   saveLayoutRecord,
   updateHikeRecord,
+  updateMagicLinkOrder,
 } from './libraryApi.js'
 
 const GEOCODING_URL = 'https://data.geopf.fr/geocodage/search'
@@ -835,6 +836,15 @@ export default function App() {
     persist(() => deleteMagicLinkRecord(id))
   }
 
+  const reorderMagicLinkHikes = (id, hikeIds) => {
+    setMagicLinks((current) =>
+      current.map((link) =>
+        link.id === id ? { ...link, hikeIds } : link,
+      ),
+    )
+    persist(() => updateMagicLinkOrder(id, hikeIds))
+  }
+
   useEffect(() => {
     const dialog = drawingModalRef.current
     if (!dialog) return
@@ -1370,6 +1380,36 @@ export default function App() {
     }))
   }
 
+  if (shareToken && sharedInfo.error) {
+    return (
+      <main className="shared-link-error-page" data-theme={theme}>
+        <div className="shared-link-error-card" role="alert">
+          <svg
+            className="shared-link-error-icon"
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            width="32"
+            height="32"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.7"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1" />
+            <path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1" />
+            <path d="m4 4 16 16" />
+          </svg>
+          <h1>Lien magique introuvable</h1>
+          <p>{sharedInfo.error}</p>
+          <a className="shared-link-error-home" href="/">
+            Retour à la carte
+          </a>
+        </div>
+      </main>
+    )
+  }
+
   return (
     <div
       className={`app${isDrawingPath ? ' is-drawing-path' : ''}${shareToken ? ' is-shared' : ''}`}
@@ -1437,16 +1477,12 @@ export default function App() {
               setHoveredPoint(null)
               setIsMagicPanelOpen(false)
             }}
+            onReorderHikes={reorderMagicLinkHikes}
             onClose={() => setIsMagicPanelOpen(false)}
             onDelete={(id) =>
               setMagicDeletion(magicLinks.find((link) => link.id === id) ?? null)
             }
           />
-        )}
-        {shareToken && sharedInfo.error && (
-          <div className="shared-error-banner" role="alert">
-            {sharedInfo.error}
-          </div>
         )}
         {!shareToken && (
         <FileImportPanel

@@ -186,6 +186,44 @@ export function createLibraryHandler({
     return token
   }
 
+  const updateMagicLinkOrder = (email, id, body) => {
+    const hikeIds = body?.hikeIds
+    if (
+      !Array.isArray(hikeIds) ||
+      hikeIds.length === 0 ||
+      hikeIds.length > MAX_LAYOUT_ITEMS ||
+      !hikeIds.every(isUuid) ||
+      new Set(hikeIds).size !== hikeIds.length
+    ) {
+      throw badRequest()
+    }
+
+    const belongsToUser = database
+      .prepare('SELECT 1 FROM magic_links WHERE id = ? AND user_email = ?')
+      .get(id, email)
+    if (!belongsToUser) throw badRequest()
+
+    const currentIds = database
+      .prepare(
+        'SELECT hike_id FROM magic_link_hikes WHERE link_id = ? ORDER BY position',
+      )
+      .all(id)
+      .map(({ hike_id }) => hike_id)
+    if (
+      currentIds.length !== hikeIds.length ||
+      !hikeIds.every((hikeId) => currentIds.includes(hikeId))
+    ) {
+      throw badRequest()
+    }
+
+    const updatePosition = database.prepare(
+      'UPDATE magic_link_hikes SET position = ? WHERE link_id = ? AND hike_id = ?',
+    )
+    hikeIds.forEach((hikeId, index) =>
+      updatePosition.run(index, id, hikeId),
+    )
+  }
+
   const nextPosition = (table, email) =>
     database
       .prepare(
@@ -329,6 +367,14 @@ export function createLibraryHandler({
         database
           .prepare('DELETE FROM magic_links WHERE id = ? AND user_email = ?')
           .run(id, email)
+        respond(res, 200, { ok: true })
+        return
+      }
+
+      if (req.method === 'PATCH' && id && segments.length === 4) {
+        if (!isUuid(id)) throw badRequest()
+        const body = await readBody()
+        transaction(() => updateMagicLinkOrder(email, id, body))
         respond(res, 200, { ok: true })
         return
       }
