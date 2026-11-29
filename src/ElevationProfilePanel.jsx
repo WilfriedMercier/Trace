@@ -74,12 +74,14 @@ export default function ElevationProfilePanel({
   onSaveDrawing,
   onExportDrawing,
   onClose,
+  isCollapsible = false,
   onCenter,
   onHoverPoint,
 }) {
   const chartRef = useRef(null)
   const [chartSize, setChartSize] = useState(INITIAL_CHART_SIZE)
   const [hoveredIndex, setHoveredIndex] = useState(null)
+  const [isCollapsed, setIsCollapsed] = useState(false)
   const [pointerPosition, setPointerPosition] = useState(null)
   const [isTouchInput, setIsTouchInput] = useState(false)
   const profile = useMemo(() => buildElevationProfile(track), [track])
@@ -241,7 +243,7 @@ export default function ElevationProfilePanel({
 
   return (
     <section
-      className={`elevation-profile-panel${isDrawingPath ? ' is-drawing' : ''}${showCompactTooltip ? ' has-compact-tooltip' : ''}`}
+      className={`elevation-profile-panel${isDrawingPath ? ' is-drawing' : ''}${showCompactTooltip ? ' has-compact-tooltip' : ''}${isCollapsible && isCollapsed ? ' is-collapsed' : ''}`}
       style={{
         '--track-color': track.color ?? '#d12f2f',
         ...(height === null
@@ -425,6 +427,38 @@ export default function ElevationProfilePanel({
               </button>
             </>
           )}
+          {isCollapsible && (
+            <button
+              type="button"
+              className="elevation-profile-close elevation-profile-collapse"
+              aria-label={
+                isCollapsed ? 'Déplier le profil d’altitude' : 'Replier le profil d’altitude'
+              }
+              aria-expanded={!isCollapsed}
+              title={
+                isCollapsed ? 'Déplier le profil d’altitude' : 'Replier le profil d’altitude'
+              }
+              onClick={() => {
+                handlePointerLeave()
+                setIsCollapsed((collapsed) => !collapsed)
+              }}
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                width="18"
+                height="18"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d={isCollapsed ? 'm6 15 6-6 6 6' : 'm6 9 6 6 6-6'} />
+              </svg>
+            </button>
+          )}
+          {onClose && (
           <button
             type="button"
             className="elevation-profile-close"
@@ -449,6 +483,7 @@ export default function ElevationProfilePanel({
               <path d="m6 6 12 12M18 6 6 18" />
             </svg>
           </button>
+          )}
         </div>
       </header>
 

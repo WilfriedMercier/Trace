@@ -19,6 +19,7 @@ const FRANCE_ZOOM = 6
 const TRACKPAD_ROTATION_RATE = 0.15
 const TRACK_SOURCE_ID = 'imported-tracks'
 const TRACK_LAYER_ID = 'imported-tracks-line'
+const TRACK_DIRECTION_LAYER_ID = 'imported-tracks-direction'
 const HOVERED_POINT_SOURCE_ID = 'hovered-track-point'
 const HOVERED_POINT_LAYER_ID = 'hovered-track-point-marker'
 const TRACK_FLAG_SOURCE_ID = 'selected-track-flags'
@@ -29,6 +30,7 @@ const DRAWING_LINE_SOURCE_ID = 'drawing-route'
 const DRAWING_POINTS_SOURCE_ID = 'drawing-waypoints'
 const DRAWING_START_SOURCE_ID = 'drawing-start'
 const DRAWING_LINE_LAYER_ID = 'drawing-route-line'
+const DRAWING_DIRECTION_LAYER_ID = 'drawing-route-direction'
 const DRAWING_POINTS_LAYER_ID = 'drawing-waypoint-markers'
 const DRAWING_START_LAYER_ID = 'drawing-start-flag'
 const DRAWING_LINE_CLICK_DELAY = 400
@@ -36,6 +38,7 @@ const DRAWING_LINE_HIT_TOLERANCE = 6
 const DRAWING_DOUBLE_CLICK_TOLERANCE = 14
 const DRAWING_ROUTE_DEBOUNCE_MS = 600
 const DRAWING_ROUTE_TIMEOUT_MS = 20000
+const DIRECTION_ARROW_IMAGE_ID = 'track-direction-arrow'
 
 function getTrackEndpoints(track) {
   const features = track?.geojson.features ?? []
@@ -388,6 +391,29 @@ function createFlagImage(endpoint) {
   context.strokeStyle = darkColor
   context.lineWidth = 1
   context.stroke()
+
+  return context.getImageData(0, 0, canvas.width, canvas.height)
+}
+
+function createDirectionArrowImage() {
+  const canvas = document.createElement('canvas')
+  canvas.width = 32
+  canvas.height = 32
+  const context = canvas.getContext('2d')
+  if (!context) throw new Error('Impossible de créer l’icône directionnelle.')
+
+  context.beginPath()
+  context.moveTo(4, 7)
+  context.lineTo(27, 16)
+  context.lineTo(4, 25)
+  context.lineTo(10, 16)
+  context.closePath()
+  context.fillStyle = '#172b4d'
+  context.strokeStyle = '#ffffff'
+  context.lineWidth = 4
+  context.lineJoin = 'round'
+  context.stroke()
+  context.fill()
 
   return context.getImageData(0, 0, canvas.width, canvas.height)
 }
@@ -859,6 +885,24 @@ export default function Map({
           'line-join': 'round',
         },
       })
+      map.addImage(DIRECTION_ARROW_IMAGE_ID, createDirectionArrowImage(), {
+        pixelRatio: 2,
+      })
+      map.addLayer({
+        id: TRACK_DIRECTION_LAYER_ID,
+        type: 'symbol',
+        source: TRACK_SOURCE_ID,
+        layout: {
+          'symbol-placement': 'line',
+          'symbol-spacing': 90,
+          'icon-image': DIRECTION_ARROW_IMAGE_ID,
+          'icon-size': 0.9,
+          'icon-allow-overlap': true,
+          'icon-ignore-placement': true,
+          'icon-pitch-alignment': 'map',
+          'icon-rotation-alignment': 'map',
+        },
+      })
       map.addSource(HOVERED_POINT_SOURCE_ID, {
         type: 'geojson',
         data: {
@@ -923,6 +967,21 @@ export default function Map({
         layout: {
           'line-cap': 'round',
           'line-join': 'round',
+        },
+      })
+      map.addLayer({
+        id: DRAWING_DIRECTION_LAYER_ID,
+        type: 'symbol',
+        source: DRAWING_LINE_SOURCE_ID,
+        layout: {
+          'symbol-placement': 'line',
+          'symbol-spacing': 90,
+          'icon-image': DIRECTION_ARROW_IMAGE_ID,
+          'icon-size': 0.9,
+          'icon-allow-overlap': true,
+          'icon-ignore-placement': true,
+          'icon-pitch-alignment': 'map',
+          'icon-rotation-alignment': 'map',
         },
       })
       map.addSource(DRAWING_POINTS_SOURCE_ID, {

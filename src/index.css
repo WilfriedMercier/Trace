@@ -117,7 +117,7 @@ body {
   right: 0;
   display: grid;
   width: max-content;
-  max-width: min(250px, calc(100vw - 24px));
+  max-width: calc(100vw - 20px);
   box-sizing: border-box;
   gap: 8px;
   padding: 12px;
@@ -133,6 +133,7 @@ body {
 
 .account-menu-actions {
   display: flex;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 8px;
 }
@@ -1285,9 +1286,9 @@ body {
 .file-import-folder-toggle,
 .file-import-folder-action {
   display: grid;
-  width: 32px;
-  height: 32px;
-  flex: 0 0 32px;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
   place-items: center;
   padding: 0;
   border: 0;
@@ -1317,8 +1318,8 @@ body {
 
 .file-import-folder-toggle svg,
 .file-import-folder-action svg {
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
 }
 
 .file-import-folder-name {
@@ -2891,6 +2892,283 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .elevation-profile-mode-thumb {
+    transition: none;
+  }
+}
+
+/* Magic links */
+.elevation-profile-panel.is-collapsed {
+  height: auto;
+  min-height: 0;
+}
+
+.elevation-profile-panel.is-collapsed > :not(.elevation-profile-header) {
+  display: none;
+}
+
+.magic-link-panel {
+  position: absolute;
+  inset: 0 0 0 auto;
+  z-index: 1400;
+  display: flex;
+  width: min(360px, calc(100% - 16px));
+  flex-direction: column;
+  box-sizing: border-box;
+  transform: translateX(100%);
+  visibility: hidden;
+  background: white;
+  box-shadow: -2px 0 12px rgba(16, 24, 40, 0.18);
+  pointer-events: none;
+  transition:
+    transform 220ms ease,
+    visibility 0s linear 220ms;
+}
+
+.magic-link-panel.is-open {
+  transform: translateX(0);
+  visibility: visible;
+  pointer-events: auto;
+  transition-delay: 0s;
+}
+
+.magic-link-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  border-bottom: 1px solid #e4e7ec;
+}
+
+.magic-link-panel-header h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.magic-link-list {
+  display: flex;
+  margin: 0;
+  padding: 12px;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.magic-link-empty {
+  margin: 0;
+  padding: 24px 16px;
+  color: #667085;
+  text-align: center;
+}
+
+.magic-link-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 8px 8px 12px;
+  border: 1px solid #e4e7ec;
+  border-radius: 8px;
+}
+
+.magic-link-item-text {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.magic-link-item-name {
+  overflow: hidden;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.magic-link-item-meta {
+  color: #667085;
+  font-size: 0.78rem;
+}
+
+.magic-link-action,
+.magic-link-panel-close {
+  display: inline-flex;
+  width: 32px;
+  height: 32px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid #d5dbe5;
+  border-radius: 8px;
+  background: white;
+  color: #344054;
+  cursor: pointer;
+}
+
+.magic-link-action:hover,
+.magic-link-panel-close:hover {
+  background: #dde2ea;
+}
+
+.magic-link-action.is-danger:hover {
+  background: #fee4e2;
+  color: #b42318;
+}
+
+.shared-banner {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  z-index: 1100;
+  display: flex;
+  max-width: calc(100% - 140px);
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 14px;
+  border: 1px solid #d5dbe5;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.97);
+  box-shadow: 0 2px 10px rgba(16, 24, 40, 0.18);
+  transform: translateX(-50%);
+}
+
+.shared-banner-title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.shared-banner-error {
+  margin: 0;
+  color: #b42318;
+}
+
+.shared-hikes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.shared-hike {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border: 1px solid #d5dbe5;
+  border-radius: 999px;
+  background: white;
+  color: #344054;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.shared-hike:hover {
+  background: #dde2ea;
+}
+
+.shared-hike.is-active {
+  border-color: var(--track-color);
+  font-weight: 600;
+}
+
+.shared-hike-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--track-color);
+}
+
+.app[data-theme='dark'] .magic-link-panel,
+.app[data-theme='dark'] .shared-banner {
+  border-color: var(--dark-border);
+  background: var(--dark-surface);
+}
+
+.app[data-theme='dark'] .magic-link-panel-header,
+.app[data-theme='dark'] .magic-link-item {
+  border-color: var(--dark-border);
+}
+
+.app[data-theme='dark'] .magic-link-action,
+.app[data-theme='dark'] .magic-link-panel-close,
+.app[data-theme='dark'] .shared-hike {
+  border-color: var(--dark-border);
+  background-color: var(--dark-surface);
+}
+
+.app[data-theme='dark'] .magic-link-action:hover,
+.app[data-theme='dark'] .magic-link-panel-close:hover,
+.app[data-theme='dark'] .shared-hike:hover {
+  background-color: var(--dark-border);
+}
+
+.app[data-theme='dark'] .magic-link-empty,
+.app[data-theme='dark'] .magic-link-item-meta {
+  color: #98a2b3;
+}
+
+.magic-link-item {
+  flex-direction: column;
+  align-items: stretch;
+  padding: 0;
+}
+
+.magic-link-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px;
+}
+
+.magic-link-hikes {
+  display: flex;
+  margin: 0;
+  padding: 0 8px 8px 46px;
+  flex-direction: column;
+  gap: 4px;
+  list-style: none;
+}
+
+.magic-link-hike {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.magic-link-hike-name {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  font-size: 0.85rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.magic-link-hike-empty {
+  color: #667085;
+  font-size: 0.82rem;
+}
+
+.file-import-folder-controls > button {
+  overflow: hidden;
+  transition:
+    width 220ms ease,
+    flex-basis 220ms ease,
+    margin 220ms ease,
+    opacity 160ms ease;
+}
+
+.file-import-folder-controls:has(.file-import-folder-search:focus-within)
+  > button {
+  width: 0;
+  flex-basis: 0;
+  margin-left: -6px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .file-import-folder-controls > button {
     transition: none;
   }
 }

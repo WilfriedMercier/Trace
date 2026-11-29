@@ -10,6 +10,9 @@ function getTileUrl(layer, format, style = 'normal', matrixSet = 'PM') {
   )
 }
 
+const GARES_WMS =
+  'https://data.geopf.fr/wms-v/ows?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=UTILITYANDGOVERNMENTALSERVICES.IGN.POI.GARES&STYLES=&CRS=EPSG:3857&FORMAT=image/png&TRANSPARENT=true'
+
 function getPreviewUrl(layer, format, style = 'normal', matrixSet = 'PM') {
   return (
     `${WMTS_ENDPOINT}&STYLE=${style}&TILEMATRIXSET=${matrixSet}` +
@@ -163,6 +166,18 @@ export const overlayLayers = {
       tileSize: 256,
       minzoom: 6,
       maxzoom: 17,
+      attribution: IGN_ATTRIBUTION,
+    },
+  },
+  stations: {
+    name: 'Gares',
+    preview: `${GARES_WMS}&BBOX=250000,6240000,270000,6260000&WIDTH=256&HEIGHT=256`,
+    source: {
+      type: 'raster',
+      tiles: [`${GARES_WMS}&BBOX={bbox-epsg-3857}&WIDTH=256&HEIGHT=256`],
+      tileSize: 256,
+      minzoom: 5,
+      maxzoom: 18,
       attribution: IGN_ATTRIBUTION,
     },
   },

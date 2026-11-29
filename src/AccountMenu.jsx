@@ -4,6 +4,7 @@ export default function AccountMenu({
   theme,
   onToggleTheme,
   onSessionChange,
+  onOpenMagicLinks,
 }) {
   const menuRef = useRef(null)
   const dialogRef = useRef(null)
@@ -234,6 +235,33 @@ export default function AccountMenu({
                 </svg>
               </button>
             ))}
+          {user && (
+            <button
+              type="button"
+              className="account-menu-icon-button account-menu-magic-links"
+              aria-label="Liens magiques"
+              title="Liens magiques"
+              onClick={() => {
+                setIsOpen(false)
+                onOpenMagicLinks?.()
+              }}
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                width="20"
+                height="20"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1" />
+                <path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1" />
+              </svg>
+            </button>
+          )}
           <button
             type="button"
             className="account-menu-icon-button account-menu-theme-toggle"

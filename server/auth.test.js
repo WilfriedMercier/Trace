@@ -228,7 +228,41 @@ test('persists per-user folders and hikes identified by UUIDs', async (t) => {
   )
 
   const otherLibrary = await (await call(cookieB, 'GET', '/api/library')).json()
-  assert.deepEqual(otherLibrary, { folders: [], hikes: [] })
+  assert.deepEqual(otherLibrary, { folders: [], hikes: [], magicLinks: [] })
+
+  const linkOne = '44444444-4444-4444-8444-444444444444'
+  const linkTwo = '55555555-5555-4555-8555-555555555555'
+  assert.equal(
+    (await call(cookieB, 'POST', '/api/library/magic-links', {
+      id: linkOne,
+      name: 'Stolen',
+      hikeIds: [hikeA],
+    })).status,
+    400,
+  )
+  const tokens = []
+  for (const [id, name, hikeIds] of [
+    [linkOne, 'Sortie', [hikeA, hikeB]],
+    [linkTwo, 'Boucle seule', [hikeA]],
+  ]) {
+    const created = await call(cookieA, 'POST', '/api/library/magic-links', {
+      id,
+      name,
+      hikeIds,
+    })
+    assert.equal(created.status, 201)
+    const { token } = await created.json()
+    assert.match(token, /^[A-Za-z0-9_-]{43}$/)
+    tokens.push(token)
+  }
+  assert.notEqual(tokens[0], tokens[1])
+
+  const shared = await (await fetch(`${origin}/api/shared/${tokens[0]}`)).json()
+  assert.equal(shared.name, 'Sortie')
+  assert.deepEqual(shared.hikes.map(({ id }) => id), [hikeA, hikeB])
+  assert.equal((await fetch(`${origin}/api/shared/${'x'.repeat(43)}`)).status, 404)
+  assert.equal((await call(cookieB, 'DELETE', `/api/library/magic-links/${linkTwo}`)).status, 200)
+  assert.equal((await fetch(`${origin}/api/shared/${tokens[1]}`)).status, 200)
 
   await call(cookieB, 'DELETE', `/api/library/hikes/${hikeA}`)
   library = await (await call(cookieA, 'GET', '/api/library')).json()
@@ -237,4 +271,14 @@ test('persists per-user folders and hikes identified by UUIDs', async (t) => {
   await call(cookieA, 'DELETE', `/api/library/folders/${folderId}`)
   library = await (await call(cookieA, 'GET', '/api/library')).json()
   assert.deepEqual(library.hikes.map(({ id }) => id), [hikeA])
+  assert.deepEqual(
+    library.magicLinks.map(({ id, hikeIds }) => ({ id, hikeIds })),
+    [
+      { id: linkOne, hikeIds: [hikeA] },
+      { id: linkTwo, hikeIds: [hikeA] },
+    ],
+  )
+
+  await call(cookieA, 'DELETE', `/api/library/magic-links/${linkOne}`)
+  assert.equal((await fetch(`${origin}/api/shared/${tokens[0]}`)).status, 404)
 })

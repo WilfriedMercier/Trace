@@ -1,3 +1,5 @@
+import { randomBytes } from 'node:crypto'
+
 export const MAX_LIBRARY_BODY_BYTES = 25 * 1024 * 1024
 
 // Folders and hikes are owned by a user. The composite foreign key on hikes
@@ -27,6 +29,21 @@ export const LIBRARY_SCHEMA = `
   ) WITHOUT ROWID;
   CREATE INDEX IF NOT EXISTS hikes_user ON hikes(user_email, position);
   CREATE INDEX IF NOT EXISTS hikes_folder ON hikes(folder_id);
+  CREATE TABLE IF NOT EXISTS magic_links (
+    id TEXT PRIMARY KEY,
+    user_email TEXT NOT NULL REFERENCES users(email) ON DELETE CASCADE,
+    token TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  ) WITHOUT ROWID;
+  CREATE INDEX IF NOT EXISTS magic_links_user ON magic_links(user_email, created_at);
+  CREATE TABLE IF NOT EXISTS magic_link_hikes (
+    link_id TEXT NOT NULL REFERENCES magic_links(id) ON DELETE CASCADE,
+    hike_id TEXT NOT NULL REFERENCES hikes(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    PRIMARY KEY (link_id, hike_id)
+  ) WITHOUT ROWID;
+  CREATE INDEX IF NOT EXISTS magic_link_hikes_hike ON magic_link_hikes(hike_id);
 `
 
 const UUID_PATTERN =
@@ -34,6 +51,7 @@ const UUID_PATTERN =
 const COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/
 const MAX_NAME_LENGTH = 255
 const MAX_LAYOUT_ITEMS = 10_000
+const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/
 
 function badRequest(message = 'Requête invalide.') {
   const error = new Error(message)
@@ -107,7 +125,66 @@ export function createLibraryHandler({
         color: hike.color,
         geojson: JSON.parse(hike.geojson),
       })),
+    magicLinks: loadMagicLinks(email),
   })
+
+  const loadMagicLinks = (email) => {
+    const hikeRows = database
+      .prepare(
+        `SELECT link_id, hike_id FROM magic_link_hikes
+         WHERE link_id IN (SELECT id FROM magic_links WHERE user_email = ?)
+         ORDER BY position`,
+      )
+      .all(email)
+    return database
+      .prepare(
+        `SELECT id, name, token, created_at FROM magic_links
+         WHERE user_email = ? ORDER BY created_at`,
+      )
+      .all(email)
+      .map((link) => ({
+        id: link.id,
+        name: link.name,
+        token: link.token,
+        createdAt: link.created_at,
+        hikeIds: hikeRows
+          .filter((row) => row.link_id === link.id)
+          .map((row) => row.hike_id),
+      }))
+  }
+
+  const createMagicLink = (email, body) => {
+    if (!isUuid(body?.id)) throw badRequest()
+    const name = validateName(body.name)
+    const hikeIds = body.hikeIds
+    if (
+      !Array.isArray(hikeIds) ||
+      hikeIds.length === 0 ||
+      hikeIds.length > MAX_LAYOUT_ITEMS ||
+      !hikeIds.every(isUuid)
+    ) {
+      throw badRequest()
+    }
+
+    const uniqueIds = [...new Set(hikeIds)]
+    const owned = database.prepare(
+      'SELECT 1 FROM hikes WHERE id = ? AND user_email = ?',
+    )
+    if (!uniqueIds.every((id) => owned.get(id, email))) throw badRequest()
+
+    const token = randomBytes(32).toString('base64url')
+    database
+      .prepare(
+        `INSERT INTO magic_links (id, user_email, token, name, created_at)
+         VALUES (?, ?, ?, ?, ?)`,
+      )
+      .run(body.id, email, token, name, Date.now())
+    const insertHike = database.prepare(
+      'INSERT INTO magic_link_hikes (link_id, hike_id, position) VALUES (?, ?, ?)',
+    )
+    uniqueIds.forEach((hikeId, index) => insertHike.run(body.id, hikeId, index))
+    return token
+  }
 
   const nextPosition = (table, email) =>
     database
@@ -239,6 +316,24 @@ export function createLibraryHandler({
       return
     }
 
+    if (collection === 'magic-links') {
+      if (req.method === 'POST' && !id) {
+        const body = await readBody()
+        const token = transaction(() => createMagicLink(email, body))
+        respond(res, 201, { token })
+        return
+      }
+
+      if (req.method === 'DELETE' && id && segments.length === 4) {
+        if (!isUuid(id)) throw badRequest()
+        database
+          .prepare('DELETE FROM magic_links WHERE id = ? AND user_email = ?')
+          .run(id, email)
+        respond(res, 200, { ok: true })
+        return
+      }
+    }
+
     if (collection === 'folders' || collection === 'hikes') {
       if (req.method === 'POST' && !id) {
         const body = await readBody()
@@ -282,5 +377,43 @@ export function createLibraryHandler({
     }
 
     respond(res, 404, { error: 'Route introuvable.' })
+  }
+}
+
+// Public, read-only access to the hikes of a magic link. The unguessable
+// token is the only credential.
+export function createSharedHandler({ database, respond }) {
+  return function handleShared(req, res, path) {
+    const token = path.split('/').filter(Boolean)[2]
+    if (req.method !== 'GET' || !token || !TOKEN_PATTERN.test(token)) {
+      respond(res, 404, { error: 'Lien introuvable.' })
+      return
+    }
+
+    const link = database
+      .prepare('SELECT id, name FROM magic_links WHERE token = ?')
+      .get(token)
+    if (!link) {
+      respond(res, 404, { error: 'Lien introuvable.' })
+      return
+    }
+
+    const hikes = database
+      .prepare(
+        `SELECT hikes.id, hikes.file_name, hikes.display_name, hikes.color, hikes.geojson
+         FROM magic_link_hikes JOIN hikes ON hikes.id = magic_link_hikes.hike_id
+         WHERE magic_link_hikes.link_id = ?
+         ORDER BY magic_link_hikes.position`,
+      )
+      .all(link.id)
+      .map((hike) => ({
+        id: hike.id,
+        fileName: hike.file_name,
+        displayName: hike.display_name,
+        color: hike.color,
+        geojson: JSON.parse(hike.geojson),
+      }))
+    res.setHeader('Cache-Control', 'no-store')
+    respond(res, 200, { name: link.name, hikes })
   }
 }

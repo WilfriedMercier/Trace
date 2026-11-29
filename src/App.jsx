@@ -10,14 +10,18 @@ import Map from './Map.jsx'
 import AccountMenu from './AccountMenu.jsx'
 import FileImportPanel from './FileImportPanel.jsx'
 import ElevationProfilePanel from './ElevationProfilePanel.jsx'
+import MagicLinkPanel from './MagicLinkPanel.jsx'
 import { createTrackGeoJson, serializeTrackFile } from './trackFiles.js'
 import { baseLayers, overlayLayers } from './layers.js'
 import {
   createFolderRecord,
   createHikeRecord,
+  createMagicLinkRecord,
   deleteFolderRecord,
   deleteHikeRecord,
+  deleteMagicLinkRecord,
   fetchLibrary,
+  fetchSharedLink,
   renameFolderRecord,
   saveLayoutRecord,
   updateHikeRecord,
@@ -664,6 +668,21 @@ export default function App() {
   const [tracks, setTracks] = useState([])
   const [hikeResetSignal, setHikeResetSignal] = useState(0)
   const [libraryFolders, setLibraryFolders] = useState({ version: 0, folders: [], folderByFileId: {} })
+  const [magicLinks, setMagicLinks] = useState([])
+  const [isMagicPanelOpen, setIsMagicPanelOpen] = useState(false)
+  const [hikePanelCloseSignal, setHikePanelCloseSignal] = useState(0)
+  const [magicModal, setMagicModal] = useState(null)
+  const [magicName, setMagicName] = useState('')
+  const [magicError, setMagicError] = useState('')
+  const [isMagicSaving, setIsMagicSaving] = useState(false)
+  const magicDialogRef = useRef(null)
+  const magicDeleteDialogRef = useRef(null)
+  const [magicDeletion, setMagicDeletion] = useState(null)
+  const [shareToken] = useState(() =>
+    new URLSearchParams(window.location.search).get('share'),
+  )
+  const [sharedInfo, setSharedInfo] = useState({ name: '', error: '' })
+  const [isLoggedIn, setIsLoggedIn] = useState(false)
   const isLoggedInRef = useRef(false)
   const persistQueueRef = useRef(Promise.resolve())
   const sessionGenerationRef = useRef(0)
@@ -712,6 +731,96 @@ export default function App() {
     if (isDiscardDrawingDialogOpen && !dialog.open) dialog.showModal()
     if (!isDiscardDrawingDialogOpen && dialog.open) dialog.close()
   }, [isDiscardDrawingDialogOpen])
+
+  useEffect(() => {
+    const dialog = magicDialogRef.current
+    if (!dialog) return
+    if (magicModal && !dialog.open) dialog.showModal()
+    if (!magicModal && dialog.open) dialog.close()
+  }, [magicModal])
+
+  useEffect(() => {
+    const dialog = magicDeleteDialogRef.current
+    if (!dialog) return
+    if (magicDeletion && !dialog.open) dialog.showModal()
+    if (!magicDeletion && dialog.open) dialog.close()
+  }, [magicDeletion])
+
+  useEffect(() => {
+    if (!shareToken) return undefined
+    let isCurrent = true
+    fetchSharedLink(shareToken)
+      .then(({ name, hikes }) => {
+        if (!isCurrent) return
+        setSharedInfo({ name, error: '' })
+        setTracks(
+          hikes.map((hike) => ({
+            fileId: hike.id,
+            fileName: hike.fileName,
+            displayName: hike.displayName ?? undefined,
+            color: hike.color,
+            geojson: hike.geojson,
+          })),
+        )
+        if (hikes.length > 0) {
+          setActiveProfileFileId(hikes[0].id)
+          setCenterTarget({
+            fileIds: hikes.map((hike) => hike.id),
+            reserveProfileSpace: true,
+          })
+        }
+      })
+      .catch(() => {
+        if (isCurrent) {
+          setSharedInfo({ name: '', error: 'Ce lien magique est invalide ou a été supprimé.' })
+        }
+      })
+    return () => {
+      isCurrent = false
+    }
+  }, [shareToken])
+
+  const handleHikePanelOpenChange = useCallback((isOpen) => {
+    if (isOpen) setIsMagicPanelOpen(false)
+  }, [])
+
+  const openMagicPanel = () => {
+    setIsMagicPanelOpen(true)
+    setHikePanelCloseSignal((signal) => signal + 1)
+  }
+
+  const openMagicModal = ({ hikeIds, defaultName }) => {
+    setMagicName(defaultName ?? '')
+    setMagicError('')
+    setMagicModal({ hikeIds })
+  }
+
+  const createMagicLink = async (event) => {
+    event.preventDefault()
+    const name = magicName.trim()
+    if (!name || !magicModal || isMagicSaving) return
+    const generation = sessionGenerationRef.current
+    setIsMagicSaving(true)
+    setMagicError('')
+    try {
+      await persistQueueRef.current
+      const link = { id: crypto.randomUUID(), name, hikeIds: magicModal.hikeIds }
+      const { token } = await createMagicLinkRecord(link)
+      if (generation !== sessionGenerationRef.current) return
+      setMagicLinks((current) => [...current, { ...link, token }])
+      setMagicModal(null)
+      openMagicPanel()
+    } catch (linkError) {
+      setMagicError(linkError.message || 'Impossible de créer le lien magique.')
+    } finally {
+      setIsMagicSaving(false)
+    }
+  }
+
+  const deleteMagicLink = (id) => {
+    setMagicLinks((current) => current.filter((link) => link.id !== id))
+    persist(() => deleteMagicLinkRecord(id))
+  }
 
   useEffect(() => {
     const dialog = drawingModalRef.current
@@ -795,6 +904,12 @@ export default function App() {
 
   const deleteTrack = (fileId) => {
     persist(() => deleteHikeRecord(fileId))
+    setMagicLinks((current) =>
+      current.map((link) => ({
+        ...link,
+        hikeIds: link.hikeIds.filter((id) => id !== fileId),
+      })),
+    )
     setTracks((currentTracks) =>
       currentTracks.filter((track) => track.fileId !== fileId),
     )
@@ -809,6 +924,9 @@ export default function App() {
 
   const clearHikes = () => {
     setTracks([])
+    setMagicLinks([])
+    setIsMagicPanelOpen(false)
+    setMagicModal(null)
     setHikeResetSignal((signal) => signal + 1)
     setCenterTarget(null)
     setActiveProfileFileId(null)
@@ -833,6 +951,7 @@ export default function App() {
     clearTimeout(layoutTimerRef.current)
     persistQueueRef.current = Promise.resolve()
     isLoggedInRef.current = Boolean(user)
+    setIsLoggedIn(Boolean(user))
     lastLayoutKeyRef.current = ''
     clearHikes()
     setLibraryFolders((current) => ({
@@ -843,7 +962,7 @@ export default function App() {
     if (!user) return
 
     fetchLibrary()
-      .then(({ folders, hikes }) => {
+      .then(({ folders, hikes, magicLinks: links }) => {
         if (generation !== sessionGenerationRef.current) return
         const folderByFileId = Object.fromEntries(
           hikes
@@ -857,6 +976,7 @@ export default function App() {
             folderId: hike.folderId ?? null,
           })),
         })
+        setMagicLinks(links ?? [])
         setTracks(
           hikes.map((hike) => ({
             fileId: hike.id,
@@ -982,6 +1102,26 @@ export default function App() {
     setDrawingError('')
     setDrawingModal(null)
     setDrawingModalError('')
+  }
+
+  const exportTrack = (fileId) => {
+    const track = tracks.find((item) => item.fileId === fileId)
+    if (!track) return
+    const name =
+      track.displayName ||
+      track.fileName.replace(/\.(geojson|json|gpx)$/i, '')
+    const url = URL.createObjectURL(
+      new Blob([JSON.stringify(track.geojson)], {
+        type: 'application/geo+json',
+      }),
+    )
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `${getSafeFileStem(name)}.geojson`
+    document.body.append(link)
+    link.click()
+    link.remove()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
 
   const exportDrawing = (event) => {
@@ -1184,15 +1324,18 @@ export default function App() {
           onDrawingRouteChange={updateDrawingRoute}
           onRouteLoadingChange={setIsRouteLoading}
         />
+        {!shareToken && (
         <AccountMenu
           theme={theme}
           onSessionChange={handleSessionChange}
+          onOpenMagicLinks={openMagicPanel}
           onToggleTheme={() =>
             setTheme((currentTheme) =>
               currentTheme === 'light' ? 'dark' : 'light',
             )
           }
         />
+        )}
         <LayerSwitcher
           current={selected}
           onSelect={setSelected}
@@ -1205,8 +1348,63 @@ export default function App() {
             )
           }}
         />
+        {!shareToken && (
+          <MagicLinkPanel
+            key={hikeResetSignal}
+            isOpen={isMagicPanelOpen}
+            links={magicLinks}
+            tracks={tracks}
+            onCenterHike={(fileId) => {
+              centerOnTrack(fileId)
+              setActiveProfileFileId(fileId)
+              setHoveredPoint(null)
+              setIsMagicPanelOpen(false)
+            }}
+            onClose={() => setIsMagicPanelOpen(false)}
+            onDelete={(id) =>
+              setMagicDeletion(magicLinks.find((link) => link.id === id) ?? null)
+            }
+          />
+        )}
+        {shareToken && (
+          <div className="shared-banner" role="region" aria-label="Lien partagé">
+            {sharedInfo.error ? (
+              <p className="shared-banner-error" role="alert">
+                {sharedInfo.error}
+              </p>
+            ) : (
+              <>
+                <p className="shared-banner-title">{sharedInfo.name}</p>
+                {tracks.length > 1 && (
+                  <div className="shared-hikes">
+                    {tracks.map((track, index) => (
+                      <button
+                        key={track.fileId}
+                        type="button"
+                        className={`shared-hike${track.fileId === activeProfileFileId ? ' is-active' : ''}`}
+                        style={{ '--track-color': track.color }}
+                        onClick={() => {
+                          setActiveProfileFileId(track.fileId)
+                          centerOnTrack(track.fileId)
+                          setHoveredPoint(null)
+                        }}
+                      >
+                        <span className="shared-hike-dot" aria-hidden="true" />
+                        {track.displayName ?? track.fileName ?? `Randonnée ${index + 1}`}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        )}
+        {!shareToken && (
         <FileImportPanel
           resetSignal={hikeResetSignal}
+          closeSignal={hikePanelCloseSignal}
+          onOpenChange={handleHikePanelOpenChange}
+          onCreateMagicLink={isLoggedIn ? openMagicModal : undefined}
           library={libraryFolders}
           tracks={tracks}
           onLayoutChange={persistLayout}
@@ -1229,6 +1427,7 @@ export default function App() {
           }}
           onRenameFile={renameTrack}
           onChangeFileColor={changeTrackColor}
+          onExportFile={exportTrack}
           onDeleteFile={deleteTrack}
           onCenterFile={(fileId) => {
             centerOnTrack(fileId)
@@ -1240,10 +1439,13 @@ export default function App() {
             setHoveredPoint(null)
           }}
         />
-        <DrawingPathControl
-          isActive={isDrawingPath}
-          onToggle={toggleDrawingPath}
-        />
+        )}
+        {!shareToken && (
+          <DrawingPathControl
+            isActive={isDrawingPath}
+            onToggle={toggleDrawingPath}
+          />
+        )}
         {profileTrack && (
           <ElevationProfilePanel
             track={profileTrack}
@@ -1265,10 +1467,115 @@ export default function App() {
                 ? undefined
                 : () => centerOnTrack(activeProfileTrack.fileId)
             }
-            onClose={handleProfileClose}
+            onClose={shareToken ? undefined : handleProfileClose}
+            isCollapsible={Boolean(shareToken)}
             onHoverPoint={setHoveredPoint}
           />
         )}
+        <dialog
+          ref={magicDeleteDialogRef}
+          className="file-import-modal"
+          aria-labelledby="magic-delete-title"
+          onCancel={(event) => {
+            event.preventDefault()
+            setMagicDeletion(null)
+          }}
+          onClose={() => setMagicDeletion(null)}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setMagicDeletion(null)
+          }}
+        >
+          {magicDeletion && (
+            <>
+              <div className="file-import-modal-header">
+                <h2 id="magic-delete-title">Supprimer le lien magique ?</h2>
+              </div>
+              <p>
+                « {magicDeletion.name} » ne sera plus accessible à ceux qui
+                possèdent ce lien. Les randonnées ne sont pas supprimées.
+              </p>
+              <div className="file-import-modal-actions">
+                <button
+                  type="button"
+                  className="file-import-modal-cancel"
+                  autoFocus
+                  onClick={() => setMagicDeletion(null)}
+                >
+                  Annuler
+                </button>
+                <button
+                  type="button"
+                  className="file-import-modal-confirm"
+                  onClick={() => {
+                    deleteMagicLink(magicDeletion.id)
+                    setMagicDeletion(null)
+                  }}
+                >
+                  Supprimer
+                </button>
+              </div>
+            </>
+          )}
+        </dialog>
+        <dialog
+          ref={magicDialogRef}
+          className="file-import-modal"
+          aria-labelledby="magic-modal-title"
+          onCancel={(event) => {
+            event.preventDefault()
+            setMagicModal(null)
+          }}
+          onClose={() => setMagicModal(null)}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setMagicModal(null)
+          }}
+        >
+          {magicModal && (
+            <>
+              <div className="file-import-modal-header">
+                <h2 id="magic-modal-title">Créer un lien magique</h2>
+              </div>
+              <form className="file-import-modal-form" onSubmit={createMagicLink}>
+                <label
+                  className="file-import-modal-label"
+                  htmlFor="magic-link-name"
+                >
+                  Nom du lien
+                </label>
+                <input
+                  id="magic-link-name"
+                  type="text"
+                  autoFocus
+                  maxLength={120}
+                  required
+                  value={magicName}
+                  onChange={(event) => setMagicName(event.target.value)}
+                />
+                {magicError && (
+                  <p className="file-import-message is-error" role="alert">
+                    {magicError}
+                  </p>
+                )}
+                <div className="file-import-modal-actions">
+                  <button
+                    type="button"
+                    className="file-import-modal-cancel"
+                    onClick={() => setMagicModal(null)}
+                  >
+                    Annuler
+                  </button>
+                  <button
+                    type="submit"
+                    className="file-import-modal-submit"
+                    disabled={!magicName.trim() || isMagicSaving}
+                  >
+                    Créer
+                  </button>
+                </div>
+              </form>
+            </>
+          )}
+        </dialog>
         <dialog
           ref={drawingModalRef}
           className="file-import-modal"

@@ -110,6 +110,17 @@ Hikes use UUIDs, so several hikes may share a name. A composite foreign key
 user; deleting a folder deletes its hikes, and deleting a user deletes all their
 data.
 
+## Magic links
+
+A signed-in user can create a read-only link to one or more hikes from the
+hike panel and manage them from the magic link panel (account menu). The link
+is `/?share=<token>`, where the token is 256 random bits (base64url) stored in
+`magic_links(id PK, user_email FK, token UNIQUE, name)`, with
+`magic_link_hikes(link_id FK, hike_id FK, position)` linking hikes. A hike can
+belong to several links; deleting a hike or a link cascades. Opening the link
+needs no login and shows a simplified map with a collapsible, non-closable
+elevation profile (`GET /api/shared/:token`).
+
 ## Run
 
 ```bash

@@ -161,6 +161,9 @@ function SortIcon({ direction }) {
 
 export default function FileImportPanel({
   resetSignal,
+  closeSignal,
+  onOpenChange,
+  onCreateMagicLink,
   library,
   tracks,
   onLayoutChange,
@@ -172,6 +175,7 @@ export default function FileImportPanel({
   onCenterFolder,
   onRenameFile,
   onChangeFileColor,
+  onExportFile,
   onDeleteFile,
 }) {
   const listId = useId()
@@ -185,6 +189,14 @@ export default function FileImportPanel({
   const resetGenerationRef = useRef(0)
   const fileNamesRef = useRef(new Set())
   const [isOpen, setIsOpen] = useState(false)
+
+  useEffect(() => {
+    onOpenChange?.(isOpen)
+  }, [isOpen, onOpenChange])
+
+  useEffect(() => {
+    if (closeSignal) setIsOpen(false)
+  }, [closeSignal])
   const [panelWidth, setPanelWidth] = useState(null)
   const [isDragging, setIsDragging] = useState(false)
   const [files, setFiles] = useState([])
@@ -237,6 +249,7 @@ export default function FileImportPanel({
 
     setFolders(library.folders)
     setFolderByFileId(library.folderByFileId)
+    setCollapsedFolders(new Set(library.folders.map((folder) => folder.id)))
   }, [library])
 
   // Hike identifiers are UUIDs, so files holds hike ids rather than names.
@@ -271,11 +284,16 @@ export default function FileImportPanel({
     if (!isOpen) return undefined
 
     const closeOnEscape = (event) => {
-      if (event.key !== 'Escape') return
-      if (
+      const isSearchField =
         event.target instanceof Element &&
-        event.target.closest('.file-import-search')
-      ) {
+        event.target.closest('.file-import-search, .file-import-folder-search')
+      if (event.key === 'Enter' && isSearchField) {
+        event.preventDefault()
+        event.target.blur()
+        return
+      }
+      if (event.key !== 'Escape') return
+      if (isSearchField) {
         event.preventDefault()
         event.stopPropagation()
         event.target.blur()
@@ -1348,6 +1366,43 @@ export default function FileImportPanel({
                     >
                       <SortIcon direction={folderSortDirection} />
                     </button>
+                      {onCreateMagicLink && (
+                        <button
+                          type="button"
+                          className="file-import-folder-action file-import-folder-control-action"
+                          disabled={folderFileCount === 0}
+                          aria-label={`Créer un lien magique pour le dossier ${folder.name}`}
+                          title={`Créer un lien magique pour le dossier ${folder.name}`}
+                          onClick={() =>
+                            onCreateMagicLink({
+                              hikeIds: files
+                                .filter(
+                                  (fileName) =>
+                                    folderByFileId[
+                                      fileName.toLocaleLowerCase()
+                                    ] === folder.id,
+                                )
+                                .map((fileName) => fileName.toLocaleLowerCase()),
+                              defaultName: folder.name,
+                            })
+                          }
+                        >
+                          <svg
+                            aria-hidden="true"
+                            viewBox="0 0 24 24"
+                            width="16"
+                            height="16"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.8"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          >
+                            <path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1" />
+                            <path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1" />
+                          </svg>
+                        </button>
+                      )}
                     <button
                       type="button"
                       className="file-import-folder-action file-import-folder-control-action file-import-folder-delete"
@@ -1530,6 +1585,59 @@ export default function FileImportPanel({
                           <path d="m15 5 4 4M4 20l4.3-.9L19 8.4 15.6 5 4.9 15.7 4 20Z" />
                         </svg>
                       </button>
+                    {onCreateMagicLink && (
+                      <button
+                        type="button"
+                        className="file-import-detail-action file-import-magic-link"
+                        aria-label={`Créer un lien magique pour ${displayName}`}
+                        title={`Créer un lien magique pour ${displayName}`}
+                        onClick={() =>
+                          onCreateMagicLink({
+                            hikeIds: [key],
+                            defaultName: displayName,
+                          })
+                        }
+                      >
+                        <svg
+                          aria-hidden="true"
+                          viewBox="0 0 24 24"
+                          width="18"
+                          height="18"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.8"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1" />
+                          <path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1" />
+                        </svg>
+                      </button>
+                    )}
+                      {onExportFile && (
+                        <button
+                          type="button"
+                          className="file-import-detail-action"
+                          aria-label={`Exporter ${displayName} en GeoJSON`}
+                          title={`Exporter ${displayName} en GeoJSON`}
+                          onClick={() => onExportFile(key)}
+                        >
+                          <svg
+                            aria-hidden="true"
+                            viewBox="0 0 24 24"
+                            width="18"
+                            height="18"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.8"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          >
+                            <path d="M12 3v12m0 0 4-4m-4 4-4-4" />
+                            <path d="M5 15v5h14v-5" />
+                          </svg>
+                        </button>
+                      )}
                       <button
                         type="button"
                         className="file-import-detail-action file-import-delete"

@@ -37,3 +37,12 @@ export const deleteFolderRecord = (id) =>
 
 export const saveLayoutRecord = (layout) =>
   request('PUT', '/api/library/layout', layout)
+
+export const createMagicLinkRecord = (link) =>
+  request('POST', '/api/library/magic-links', link)
+
+export const deleteMagicLinkRecord = (id) =>
+  request('DELETE', `/api/library/magic-links/${id}`)
+
+export const fetchSharedLink = (token) =>
+  request('GET', `/api/shared/${encodeURIComponent(token)}`)

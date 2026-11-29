@@ -3,7 +3,11 @@ import { chmodSync, mkdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import argon2 from 'argon2'
-import { LIBRARY_SCHEMA, createLibraryHandler } from './library.js'
+import {
+  LIBRARY_SCHEMA,
+  createLibraryHandler,
+  createSharedHandler,
+} from './library.js'
 
 const SESSION_COOKIE = 'trace_session'
 const SESSION_LIFETIME_MS = 12 * 60 * 60 * 1000
@@ -262,9 +266,16 @@ export function createAuthApi({
     respond,
   })
 
+  const handleShared = createSharedHandler({ database, respond })
+
   const handleRequest = async (req, res) => {
     setSecurityHeaders(res, isProduction)
     const path = req.url?.split('?')[0]
+
+    if (path?.startsWith('/api/shared/')) {
+      handleShared(req, res, path)
+      return
+    }
 
     if (path === '/api/library' || path?.startsWith('/api/library/')) {
       await handleLibrary(req, res, path)
@@ -363,7 +374,7 @@ export function createAuthApi({
 
   return {
     handle(req, res, next) {
-      if (!/^\/api\/(auth|library)(\/|\?|$)/.test(req.url ?? '')) {
+      if (!/^\/api\/(auth|library|shared)(\/|\?|$)/.test(req.url ?? '')) {
         next()
         return
       }
