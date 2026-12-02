@@ -660,10 +660,18 @@ function PlaceSearch({
   )
 }
 
+// Light is the fallback when the device theme is unavailable.
+function getDeviceTheme() {
+  return window.matchMedia?.('(prefers-color-scheme: dark)').matches
+    ? 'dark'
+    : 'light'
+}
+
 export default function App() {
   const [selected, setSelected] = useState('plan')
   const [activeOverlays, setActiveOverlays] = useState([])
-  const [theme, setTheme] = useState('light')
+  const [theme, setTheme] = useState(getDeviceTheme)
+  const hasChosenThemeRef = useRef(false)
   const [is3dEnabled, setIs3dEnabled] = useState(false)
   const [elevationFactor, setElevationFactor] = useState(1)
   const [searchTarget, setSearchTarget] = useState(null)
@@ -1080,6 +1088,17 @@ export default function App() {
       .catch((loadError) => console.error(loadError))
   }
 
+  // Follow the device theme until the user picks one manually.
+  useEffect(() => {
+    const query = window.matchMedia?.('(prefers-color-scheme: dark)')
+    if (!query) return undefined
+    const handleChange = () => {
+      if (!hasChosenThemeRef.current) setTheme(getDeviceTheme())
+    }
+    query.addEventListener('change', handleChange)
+    return () => query.removeEventListener('change', handleChange)
+  }, [])
+
   // The Android app has no account: it loads the on-device library at launch.
   useEffect(() => {
     if (isNativeApp) handleSessionChange({ email: 'local' })
@@ -1452,11 +1471,12 @@ export default function App() {
           theme={theme}
           onSessionChange={handleSessionChange}
           onOpenMagicLinks={openMagicPanel}
-          onToggleTheme={() =>
+          onToggleTheme={() => {
+            hasChosenThemeRef.current = true
             setTheme((currentTheme) =>
               currentTheme === 'light' ? 'dark' : 'light',
             )
-          }
+          }}
         />
         )}
         <LayerSwitcher
