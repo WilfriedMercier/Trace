@@ -227,8 +227,27 @@ test('persists per-user folders and hikes identified by UUIDs', async (t) => {
     ],
   )
 
+  assert.equal(library.lastView, null)
+  assert.equal(
+    (await call(cookieA, 'PUT', '/api/library/view', { center: [4.8, 45.7], zoom: 99 }))
+      .status,
+    400,
+  )
+  assert.equal(
+    (await call(cookieA, 'PUT', '/api/library/view', { center: [4.8, 45.7], zoom: 11.5 }))
+      .status,
+    200,
+  )
+  library = await (await call(cookieA, 'GET', '/api/library')).json()
+  assert.deepEqual(library.lastView, { center: [4.8, 45.7], zoom: 11.5 })
+
   const otherLibrary = await (await call(cookieB, 'GET', '/api/library')).json()
-  assert.deepEqual(otherLibrary, { folders: [], hikes: [], magicLinks: [] })
+  assert.deepEqual(otherLibrary, {
+    folders: [],
+    hikes: [],
+    magicLinks: [],
+    lastView: null,
+  })
 
   const linkOne = '44444444-4444-4444-8444-444444444444'
   const linkTwo = '55555555-5555-4555-8555-555555555555'

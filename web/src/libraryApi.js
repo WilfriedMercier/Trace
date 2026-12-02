@@ -52,6 +52,10 @@ export const deleteFolderRecord = isNativeApp
   : (id) =>
   request('DELETE', `/api/library/folders/${id}`)
 
+export const saveViewRecord = isNativeApp
+  ? localLibrary.saveViewRecord
+  : (view) => request('PUT', '/api/library/view', view)
+
 export const saveLayoutRecord = isNativeApp
   ? localLibrary.saveLayoutRecord
   : (layout) =>

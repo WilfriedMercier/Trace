@@ -27,6 +27,7 @@ import {
   fetchSharedLink,
   renameFolderRecord,
   saveLayoutRecord,
+  saveViewRecord,
   updateHikeRecord,
   updateMagicLinkOrder,
 } from './libraryApi.js'
@@ -721,6 +722,8 @@ export default function App() {
   const [is3dEnabled, setIs3dEnabled] = useState(false)
   const [elevationFactor, setElevationFactor] = useState(1)
   const [searchTarget, setSearchTarget] = useState(null)
+  const [restoreView, setRestoreView] = useState(null)
+  const viewTimerRef = useRef(null)
   const [activeControl, setActiveControl] = useState(null)
   const [tracks, setTracks] = useState([])
   const [hikeResetSignal, setHikeResetSignal] = useState(0)
@@ -996,6 +999,15 @@ export default function App() {
     })
   }
 
+  const persistView = (view) => {
+    if (!isLoggedInRef.current) return
+    clearTimeout(viewTimerRef.current)
+    viewTimerRef.current = setTimeout(
+      () => persist(() => saveViewRecord(view)),
+      1000,
+    )
+  }
+
   const renameTrack = (fileId, displayName) => {
     setTracks((currentTracks) =>
       currentTracks.map((track) =>
@@ -1090,6 +1102,7 @@ export default function App() {
     clearTimeout(layoutTimerRef.current)
     persistQueueRef.current = Promise.resolve()
     isLoggedInRef.current = Boolean(user)
+    clearTimeout(viewTimerRef.current)
     setIsLoggedIn(Boolean(user))
     lastLayoutKeyRef.current = ''
     clearHikes()
@@ -1101,8 +1114,9 @@ export default function App() {
     if (!user) return
 
     fetchLibrary()
-      .then(({ folders, hikes, magicLinks: links }) => {
+      .then(({ folders, hikes, magicLinks: links, lastView }) => {
         if (generation !== sessionGenerationRef.current) return
+        if (lastView) setRestoreView(lastView)
         const folderByFileId = Object.fromEntries(
           hikes
             .filter((hike) => hike.folderId)
@@ -1509,6 +1523,8 @@ export default function App() {
           is3dEnabled={is3dEnabled}
           elevationFactor={elevationFactor}
           searchTarget={searchTarget}
+          restoreView={restoreView}
+          onViewChange={persistView}
           tracks={tracks}
           selectedTrack={activeProfileTrack}
           centerTarget={centerTarget}

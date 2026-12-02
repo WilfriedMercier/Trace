@@ -41,6 +41,29 @@ async function run(mode, callback) {
   return result
 }
 
+const VIEW_KEY = 'trace:last-view'
+
+function loadLastView() {
+  try {
+    const view = JSON.parse(localStorage.getItem(VIEW_KEY))
+    const [lng, lat] = view?.center ?? []
+    if (
+      Number.isFinite(lng) &&
+      Number.isFinite(lat) &&
+      Number.isFinite(view.zoom)
+    ) {
+      return { center: [lng, lat], zoom: view.zoom }
+    }
+  } catch {
+    // Missing or corrupted value: fall back to the default view.
+  }
+  return null
+}
+
+export const saveViewRecord = async (view) => {
+  localStorage.setItem(VIEW_KEY, JSON.stringify(view))
+}
+
 const byPosition = (a, b) => a.position - b.position
 const nextPosition = (records) =>
   records.reduce((max, record) => Math.max(max, record.position), -1) + 1
@@ -57,6 +80,7 @@ export const fetchLibrary = () =>
         .map(({ id, name }) => ({ id, name })),
       hikes: hikeRecords.sort(byPosition).map(({ position, ...hike }) => hike),
       magicLinks: [],
+      lastView: loadLastView(),
     }
   })
 

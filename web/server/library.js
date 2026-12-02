@@ -44,6 +44,12 @@ export const LIBRARY_SCHEMA = `
     PRIMARY KEY (link_id, hike_id)
   ) WITHOUT ROWID;
   CREATE INDEX IF NOT EXISTS magic_link_hikes_hike ON magic_link_hikes(hike_id);
+  CREATE TABLE IF NOT EXISTS map_views (
+    user_email TEXT PRIMARY KEY REFERENCES users(email) ON DELETE CASCADE,
+    lng REAL NOT NULL,
+    lat REAL NOT NULL,
+    zoom REAL NOT NULL
+  ) WITHOUT ROWID;
 `
 
 const UUID_PATTERN =
@@ -126,7 +132,37 @@ export function createLibraryHandler({
         geojson: JSON.parse(hike.geojson),
       })),
     magicLinks: loadMagicLinks(email),
+    lastView: loadLastView(email),
   })
+
+  const loadLastView = (email) => {
+    const view = database
+      .prepare('SELECT lng, lat, zoom FROM map_views WHERE user_email = ?')
+      .get(email)
+    return view ? { center: [view.lng, view.lat], zoom: view.zoom } : null
+  }
+
+  const saveLastView = (email, body) => {
+    const [lng, lat] = Array.isArray(body?.center) ? body.center : []
+    const { zoom } = body ?? {}
+    if (
+      !Number.isFinite(lng) ||
+      !Number.isFinite(lat) ||
+      !Number.isFinite(zoom) ||
+      Math.abs(lng) > 180 ||
+      Math.abs(lat) > 90 ||
+      zoom < 0 ||
+      zoom > 25
+    ) {
+      throw badRequest()
+    }
+    database
+      .prepare(
+        `INSERT INTO map_views (user_email, lng, lat, zoom) VALUES (?, ?, ?, ?)
+         ON CONFLICT(user_email) DO UPDATE SET lng = ?, lat = ?, zoom = ?`,
+      )
+      .run(email, lng, lat, zoom, lng, lat, zoom)
+  }
 
   const loadMagicLinks = (email) => {
     const hikeRows = database
@@ -350,6 +386,12 @@ export function createLibraryHandler({
     if (req.method === 'PUT' && path === '/api/library/layout') {
       const body = await readBody()
       transaction(() => updateLayout(email, body))
+      respond(res, 200, { ok: true })
+      return
+    }
+
+    if (req.method === 'PUT' && path === '/api/library/view') {
+      saveLastView(email, await readBody())
       respond(res, 200, { ok: true })
       return
     }

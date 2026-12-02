@@ -527,6 +527,8 @@ export default function Map({
   tracks,
   selectedTrack,
   centerTarget,
+  restoreView,
+  onViewChange,
   hoveredPoint,
   isDrawingPath,
   drawingPoints,
@@ -544,6 +546,8 @@ export default function Map({
 }) {
   const containerRef = useRef(null)
   const mapRef = useRef(null)
+  const onViewChangeRef = useRef(onViewChange)
+  onViewChangeRef.current = onViewChange
   const selectedRef = useRef(selected)
   const activeOverlaysRef = useRef(activeOverlays)
   const is3dEnabledRef = useRef(is3dEnabled)
@@ -870,6 +874,10 @@ export default function Map({
     })
     map.addControl(new NavigationControl(), 'bottom-right')
     mapRef.current = map
+    map.on('moveend', () => {
+      const { lng, lat } = map.getCenter()
+      onViewChangeRef.current?.({ center: [lng, lat], zoom: map.getZoom() })
+    })
 
     const canvasContainer = map.getCanvasContainer()
     const handleTrackpadRotation = (event) => {
@@ -1480,6 +1488,11 @@ export default function Map({
       getTrackFlagFeatureCollection(selectedTrack),
     )
   }, [isMapReady, selectedTrack])
+
+  useEffect(() => {
+    if (!restoreView) return
+    mapRef.current?.jumpTo({ center: restoreView.center, zoom: restoreView.zoom })
+  }, [restoreView])
 
   useEffect(() => {
     if (!isMapReady || !centerTarget) return

@@ -106,6 +106,10 @@ interface.
 - `hikes(id PK uuid, user_email FK → users, folder_id FK → folders, file_name,
   display_name, color, position, geojson)`
 
+- `map_views(user_email PK FK → users, lng, lat, zoom)`: the last map centre
+  and zoom, saved while signed in and restored at the next sign-in
+  (`PUT /api/library/view`). The Android app keeps it in local storage instead.
+
 Hikes use UUIDs, so several hikes may share a name. A composite foreign key
 (`folder_id`, `user_email`) ensures a hike can only be in a folder of its own
 user; deleting a folder deletes its hikes, and deleting a user deletes all their
