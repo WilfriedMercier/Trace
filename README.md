@@ -20,7 +20,8 @@ enabled independently and displayed over any base map:
 - **Hydrologie** — `HYDROGRAPHY.BCAE.LATEST` (latest BCAE edition)
 
 Attribution is displayed automatically ("cartes.gouv.fr © IGN").
-The base-map tab shows a live tile preview for each map. SCAN 25 is not
+The base-map tab shows a preview for each map, served from local images in
+`public/previews/` so they display even when the IGN API is unavailable. SCAN 25 is not
 currently published in the public Géoplateforme WMTS catalog; use Plan IGN HD
 as the detailed IGN alternative.
 
