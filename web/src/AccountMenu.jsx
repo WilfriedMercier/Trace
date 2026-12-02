@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { apiUrl } from './apiBase.js'
+import { apiUrl, isNativeApp } from './apiBase.js'
 
 export default function AccountMenu({
   theme,
@@ -21,6 +21,10 @@ export default function AccountMenu({
   const [notice, setNotice] = useState(null)
 
   useEffect(() => {
+    if (isNativeApp) {
+      setIsCheckingSession(false)
+      return undefined
+    }
     let active = true
     fetch(apiUrl('/api/auth/session'), { credentials: 'same-origin' })
       .then(async (response) => {
@@ -189,6 +193,7 @@ export default function AccountMenu({
         ) : null}
         <div className="account-menu-actions">
           {!isCheckingSession &&
+            !isNativeApp &&
             (user ? (
               <button
                 type="button"
@@ -239,7 +244,7 @@ export default function AccountMenu({
                 </svg>
               </button>
             ))}
-          {user && (
+          {user && !isNativeApp && (
             <button
               type="button"
               className="account-menu-icon-button account-menu-magic-links"

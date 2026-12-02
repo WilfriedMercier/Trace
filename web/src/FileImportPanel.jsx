@@ -1420,7 +1420,6 @@ export default function FileImportPanel({
                     <button
                       type="button"
                       className="file-import-folder-action file-import-folder-control-action"
-                      disabled={folderFileCount === 0}
                       aria-label={`Renommer le dossier ${folder.name}`}
                       title={`Renommer le dossier ${folder.name}`}
                       onClick={() => {

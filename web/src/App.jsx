@@ -14,6 +14,7 @@ import MagicLinkPanel from './MagicLinkPanel.jsx'
 import { createTrackGeoJson, serializeTrackFile } from './trackFiles.js'
 import { combineTracksForElevationProfile } from './elevationProfile.js'
 import { baseLayers, overlayLayers } from './layers.js'
+import { isNativeApp } from './apiBase.js'
 import {
   createFolderRecord,
   createHikeRecord,
@@ -1079,6 +1080,12 @@ export default function App() {
       .catch((loadError) => console.error(loadError))
   }
 
+  // The Android app has no account: it loads the on-device library at launch.
+  useEffect(() => {
+    if (isNativeApp) handleSessionChange({ email: 'local' })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   const toggleDrawingPath = () => {
     if (isDrawingPath) {
       setIsDrawingPath(false)
@@ -1489,7 +1496,7 @@ export default function App() {
           resetSignal={hikeResetSignal}
           closeSignal={hikePanelCloseSignal}
           onOpenChange={handleHikePanelOpenChange}
-          onCreateMagicLink={isLoggedIn ? openMagicModal : undefined}
+          onCreateMagicLink={isLoggedIn && !isNativeApp ? openMagicModal : undefined}
           library={libraryFolders}
           tracks={tracks}
           onLayoutChange={persistLayout}

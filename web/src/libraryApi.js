@@ -1,4 +1,5 @@
-import { apiUrl } from './apiBase.js'
+import { apiUrl, isNativeApp } from './apiBase.js'
+import * as localLibrary from './localLibrary.js'
 
 async function request(method, path, body) {
   const response = await fetch(apiUrl(path), {
@@ -11,9 +12,13 @@ async function request(method, path, body) {
   return response.json()
 }
 
-export const fetchLibrary = () => request('GET', '/api/library')
+export const fetchLibrary = isNativeApp
+  ? localLibrary.fetchLibrary
+  : () => request('GET', '/api/library')
 
-export const createHikeRecord = (hike) =>
+export const createHikeRecord = isNativeApp
+  ? localLibrary.createHikeRecord
+  : (hike) =>
   request('POST', '/api/library/hikes', {
     id: hike.fileId,
     fileName: hike.fileName,
@@ -22,22 +27,34 @@ export const createHikeRecord = (hike) =>
     geojson: hike.geojson,
   })
 
-export const updateHikeRecord = (id, changes) =>
+export const updateHikeRecord = isNativeApp
+  ? localLibrary.updateHikeRecord
+  : (id, changes) =>
   request('PATCH', `/api/library/hikes/${id}`, changes)
 
-export const deleteHikeRecord = (id) =>
+export const deleteHikeRecord = isNativeApp
+  ? localLibrary.deleteHikeRecord
+  : (id) =>
   request('DELETE', `/api/library/hikes/${id}`)
 
-export const createFolderRecord = (folder) =>
+export const createFolderRecord = isNativeApp
+  ? localLibrary.createFolderRecord
+  : (folder) =>
   request('POST', '/api/library/folders', folder)
 
-export const renameFolderRecord = (id, name) =>
+export const renameFolderRecord = isNativeApp
+  ? localLibrary.renameFolderRecord
+  : (id, name) =>
   request('PATCH', `/api/library/folders/${id}`, { name })
 
-export const deleteFolderRecord = (id) =>
+export const deleteFolderRecord = isNativeApp
+  ? localLibrary.deleteFolderRecord
+  : (id) =>
   request('DELETE', `/api/library/folders/${id}`)
 
-export const saveLayoutRecord = (layout) =>
+export const saveLayoutRecord = isNativeApp
+  ? localLibrary.saveLayoutRecord
+  : (layout) =>
   request('PUT', '/api/library/layout', layout)
 
 export const createMagicLinkRecord = (link) =>

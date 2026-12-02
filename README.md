@@ -159,7 +159,9 @@ The debug APK is written to
 `android/project/app/build/outputs/apk/debug/app-debug.apk`. `npm run sync`
 only rebuilds the web app and syncs it into the native project, and `npm run
 open` opens it in Android Studio. The map, previews, GR routes, file import and
-routing work inside the app. `VITE_API_BASE` is the server URL used for
+routing work inside the app. Hikes and folders are stored on the device in
+IndexedDB (`web/src/localLibrary.js`) and reloaded at every launch; the app has
+no account and no magic links. `VITE_API_BASE` is the server URL used for
 `/api/...` calls; sign-in and the saved library additionally require the server
 to allow cross-origin credentialed requests from the app, which is not
 implemented yet.
