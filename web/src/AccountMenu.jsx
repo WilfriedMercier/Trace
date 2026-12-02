@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { apiUrl } from './apiBase.js'
 
 export default function AccountMenu({
   theme,
@@ -21,7 +22,7 @@ export default function AccountMenu({
 
   useEffect(() => {
     let active = true
-    fetch('/api/auth/session', { credentials: 'same-origin' })
+    fetch(apiUrl('/api/auth/session'), { credentials: 'same-origin' })
       .then(async (response) => {
         if (!response.ok) throw new Error('Impossible de vérifier la session.')
         return response.json()
@@ -85,7 +86,7 @@ export default function AccountMenu({
     setIsSubmitting(true)
 
     try {
-      const response = await fetch('/api/auth/login', {
+      const response = await fetch(apiUrl('/api/auth/login'), {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
@@ -117,7 +118,7 @@ export default function AccountMenu({
   const handleLogout = async () => {
     setError('')
     try {
-      const response = await fetch('/api/auth/logout', {
+      const response = await fetch(apiUrl('/api/auth/logout'), {
         method: 'POST',
         credentials: 'same-origin',
       })

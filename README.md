@@ -135,8 +135,31 @@ Data: © OpenStreetMap contributors, licensed under the ODbL. The required
 attribution is displayed with the map overlay.
 
 ```bash
+cd web
 npm install
 npm run dev
 ```
 
-Then open http://localhost:5173.
+Then open http://localhost:5173. All `npm run ...` commands mentioned above run
+from `web/`.
+
+## Android app
+
+The repository is split into `web/` (the React app and Node server) and
+`android/` (a [Capacitor](https://capacitorjs.com) wrapper that packages
+`web/dist` in `android/project`). It needs JDK 21 and the Android SDK
+(`android/project/local.properties` with `sdk.dir=...`).
+
+```bash
+cd web && npm install && cd ../android && npm install
+VITE_API_BASE=https://maps.example.com JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 npm run apk
+```
+
+The debug APK is written to
+`android/project/app/build/outputs/apk/debug/app-debug.apk`. `npm run sync`
+only rebuilds the web app and syncs it into the native project, and `npm run
+open` opens it in Android Studio. The map, previews, GR routes, file import and
+routing work inside the app. `VITE_API_BASE` is the server URL used for
+`/api/...` calls; sign-in and the saved library additionally require the server
+to allow cross-origin credentialed requests from the app, which is not
+implemented yet.

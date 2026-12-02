@@ -1,5 +1,7 @@
+import { apiUrl } from './apiBase.js'
+
 async function request(method, path, body) {
-  const response = await fetch(path, {
+  const response = await fetch(apiUrl(path), {
     method,
     credentials: 'same-origin',
     headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
