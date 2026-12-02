@@ -15,6 +15,7 @@ import { createTrackGeoJson, serializeTrackFile } from './trackFiles.js'
 import { combineTracksForElevationProfile } from './elevationProfile.js'
 import { baseLayers, overlayLayers } from './layers.js'
 import { isNativeApp } from './apiBase.js'
+import { useUnavailableLayers } from './serviceStatus.js'
 import {
   createFolderRecord,
   createHikeRecord,
@@ -112,7 +113,9 @@ function LayerSwitcher({
   onSelect,
   activeOverlays,
   onToggleOverlay,
+  unavailable,
 }) {
+  const [infoKey, setInfoKey] = useState(null)
   const triggerRef = useRef(null)
   const containerRef = useRef(null)
   const [isPinnedOpen, setIsPinnedOpen] = useState(false)
@@ -142,6 +145,40 @@ function LayerSwitcher({
       document.removeEventListener('keydown', closeOnEscape)
     }
   }, [isOpen])
+
+  const renderUnavailableInfo = (key, layer) =>
+    unavailable.has(key) && (
+      <>
+        <button
+          type="button"
+          className="layer-switcher-info"
+          aria-label={`${layer.name} : service indisponible`}
+          aria-expanded={infoKey === key}
+          onClick={() => setInfoKey((open) => (open === key ? null : key))}
+        >
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            width="18"
+            height="18"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+          >
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 11v6" />
+            <circle cx="12" cy="7.5" r="1" fill="currentColor" stroke="none" />
+          </svg>
+        </button>
+        {infoKey === key && (
+          <div className="layer-switcher-info-popup" role="alert">
+            Le service « {layer.name} » est actuellement indisponible. Une
+            nouvelle vérification a lieu toutes les minutes.
+          </div>
+        )}
+      </>
+    )
 
   return (
     <div
@@ -215,48 +252,56 @@ function LayerSwitcher({
         >
           {activeTab === 'base'
             ? Object.entries(baseLayers).map(([key, layer]) => (
-                <button
-                  key={key}
-                  type="button"
-                  className={`layer-switcher-option${key === current ? ' active' : ''}`}
-                  aria-pressed={key === current}
-                  onClick={() => {
-                    onSelect(key)
-                    closeMenu()
-                    triggerRef.current?.focus()
-                  }}
-                >
-                  <img className="layer-switcher-preview" src={layer.preview} alt="" />
-                  <span>{layer.name}</span>
-                </button>
+                <div className="layer-switcher-item" key={key}>
+                  <button
+                    type="button"
+                    className={`layer-switcher-option${key === current ? ' active' : ''}`}
+                    aria-pressed={key === current}
+                    disabled={unavailable.has(key)}
+                    onClick={() => {
+                      onSelect(key)
+                      closeMenu()
+                      triggerRef.current?.focus()
+                    }}
+                  >
+                    <img className="layer-switcher-preview" src={layer.preview} alt="" />
+                    <span>{layer.name}</span>
+                  </button>
+                  {renderUnavailableInfo(key, layer)}
+                </div>
               ))
             : Object.entries(overlayLayers).map(([key, layer]) => {
                 const isActive = activeOverlays.includes(key)
                 return (
-                  <button
-                    key={key}
-                    type="button"
-                    className={`layer-switcher-option is-overlay${isActive ? ' active' : ''}`}
-                    aria-pressed={isActive}
-                    onClick={() => onToggleOverlay(key)}
-                  >
-                    <img
-                      className="layer-switcher-preview"
-                      src={layer.preview}
-                      alt=""
-                    />
-                    <span>{layer.name}</span>
-                    <span
-                      className="layer-switcher-overlay-indicator"
-                      aria-hidden="true"
+                  <div className="layer-switcher-item" key={key}>
+                    <button
+                      type="button"
+                      className={`layer-switcher-option is-overlay${isActive ? ' active' : ''}`}
+                      aria-pressed={isActive}
+                      disabled={unavailable.has(key)}
+                      onClick={() => onToggleOverlay(key)}
                     >
-                      {isActive ? (
-                        <svg viewBox="0 0 20 20" fill="none">
-                          <path d="m4 10 4 4 8-8" />
-                        </svg>
-                      ) : null}
-                    </span>
-                  </button>
+                      <img
+                        className="layer-switcher-preview"
+                        src={layer.preview}
+                        alt=""
+                      />
+                      <span>{layer.name}</span>
+                      {!unavailable.has(key) && (
+                        <span
+                          className="layer-switcher-overlay-indicator"
+                          aria-hidden="true"
+                        >
+                          {isActive ? (
+                            <svg viewBox="0 0 20 20" fill="none">
+                              <path d="m4 10 4 4 8-8" />
+                            </svg>
+                          ) : null}
+                        </span>
+                      )}
+                    </button>
+                    {renderUnavailableInfo(key, layer)}
+                  </div>
                 )
               })}
         </div>
@@ -670,6 +715,7 @@ function getDeviceTheme() {
 export default function App() {
   const [selected, setSelected] = useState('plan')
   const [activeOverlays, setActiveOverlays] = useState([])
+  const unavailableLayers = useUnavailableLayers()
   const [theme, setTheme] = useState(getDeviceTheme)
   const hasChosenThemeRef = useRef(false)
   const [is3dEnabled, setIs3dEnabled] = useState(false)
@@ -1088,6 +1134,21 @@ export default function App() {
       .catch((loadError) => console.error(loadError))
   }
 
+  // Fall back to an available base map and drop unavailable overlays.
+  useEffect(() => {
+    if (unavailableLayers.has(selected)) {
+      const fallback = Object.keys(baseLayers).find(
+        (key) => !unavailableLayers.has(key),
+      )
+      if (fallback) setSelected(fallback)
+    }
+    setActiveOverlays((current) =>
+      current.some((key) => unavailableLayers.has(key))
+        ? current.filter((key) => !unavailableLayers.has(key))
+        : current,
+    )
+  }, [unavailableLayers, selected])
+
   // Follow the device theme until the user picks one manually.
   useEffect(() => {
     const query = window.matchMedia?.('(prefers-color-scheme: dark)')
@@ -1483,6 +1544,7 @@ export default function App() {
           current={selected}
           onSelect={setSelected}
           activeOverlays={activeOverlays}
+          unavailable={unavailableLayers}
           onToggleOverlay={(key) => {
             setActiveOverlays((current) =>
               current.includes(key)
