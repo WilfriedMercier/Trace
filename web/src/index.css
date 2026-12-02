@@ -2467,6 +2467,45 @@ body {
   --dark-hover: #344054;
 }
 
+.app[data-theme='dark'] .maplibregl-popup-content {
+  background: var(--dark-surface);
+  color: var(--dark-text);
+  border: 1px solid var(--dark-border);
+}
+
+.app[data-theme='dark'] .maplibregl-popup-close-button {
+  color: var(--dark-text);
+}
+
+.app[data-theme='dark'] .maplibregl-popup-anchor-top .maplibregl-popup-tip,
+.app[data-theme='dark'] .maplibregl-popup-anchor-top-left .maplibregl-popup-tip,
+.app[data-theme='dark'] .maplibregl-popup-anchor-top-right .maplibregl-popup-tip {
+  border-bottom-color: var(--dark-surface);
+}
+
+.app[data-theme='dark'] .maplibregl-popup-anchor-bottom .maplibregl-popup-tip,
+.app[data-theme='dark'] .maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip,
+.app[data-theme='dark'] .maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip {
+  border-top-color: var(--dark-surface);
+}
+
+.app[data-theme='dark'] .maplibregl-popup-anchor-left .maplibregl-popup-tip {
+  border-right-color: var(--dark-surface);
+}
+
+.app[data-theme='dark'] .maplibregl-popup-anchor-right .maplibregl-popup-tip {
+  border-left-color: var(--dark-surface);
+}
+
+.app[data-theme='dark'] .gr-route-popup h3 {
+  color: #ff8a8a;
+}
+
+.app[data-theme='dark'] .gr-route-popup > div span,
+.app[data-theme='dark'] .gr-route-popup small {
+  color: #d0d5dd;
+}
+
 .app[data-theme='dark'] .account-menu-trigger,
 .app[data-theme='dark'] .account-menu-panel,
 .app[data-theme='dark'] .account-menu-action,

@@ -14,6 +14,7 @@ import {
   TERRAIN_SOURCE_ID,
 } from './layers.js'
 import { calculateRoute, hasRoadLeg } from './routing.js'
+import { isNativeApp } from './apiBase.js'
 
 const FRANCE_CENTER = [2.453485, 46.603354]
 const FRANCE_ZOOM = 6
@@ -35,6 +36,8 @@ const DRAWING_LINE_LAYER_ID = 'drawing-route-line'
 const DRAWING_DIRECTION_LAYER_ID = 'drawing-route-direction'
 const DRAWING_POINTS_LAYER_ID = 'drawing-waypoint-markers'
 const DRAWING_START_LAYER_ID = 'drawing-start-flag'
+// Pixels around a tap that still select a GR path (fingers are less precise).
+const GR_CLICK_TOLERANCE = isNativeApp ? 16 : 0
 const DRAWING_LINE_CLICK_DELAY = 400
 const DRAWING_LINE_HIT_TOLERANCE = 6
 const DRAWING_DOUBLE_CLICK_TOLERANCE = 14
@@ -1111,9 +1114,16 @@ export default function Map({
     })
     const handleGrClick = (event) => {
       if (!activeOverlaysRef.current.includes('grRoutes')) return
-      const features = map.queryRenderedFeatures(event.point, {
-        layers: ['grRoutes'],
-      })
+      const { x, y } = event.point
+      const features = map.queryRenderedFeatures(
+        GR_CLICK_TOLERANCE
+          ? [
+              [x - GR_CLICK_TOLERANCE, y - GR_CLICK_TOLERANCE],
+              [x + GR_CLICK_TOLERANCE, y + GR_CLICK_TOLERANCE],
+            ]
+          : event.point,
+        { layers: ['grRoutes'] },
+      )
       const properties = features[0]?.properties
       if (!properties) return
       map.setFilter(GR_HIGHLIGHT_LAYER_ID, [
