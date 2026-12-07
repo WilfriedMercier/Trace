@@ -550,6 +550,8 @@ export default function Map({
   onDrawingError,
   onDrawingRouteChange,
   onRouteLoadingChange,
+  onRouteFinished,
+  isAppVisible,
   selectingOfflineMap,
   offlineSelectionControlsHeight,
   onOfflineBoundsChange,
@@ -574,7 +576,9 @@ export default function Map({
   const drawingRouteRef = useRef(drawingRoute)
   const onDrawingRouteChangeRef = useRef(onDrawingRouteChange)
   const onRouteLoadingChangeRef = useRef(onRouteLoadingChange)
+  const onRouteFinishedRef = useRef(onRouteFinished)
   const routeCalculationIdRef = useRef(0)
+  const routeAbortRef = useRef(null)
   const drawingModesRef = useRef(drawingModes)
   const onDrawingPointRef = useRef(onDrawingPoint)
   const onInsertDrawingPointRef = useRef(onInsertDrawingPoint)
@@ -601,6 +605,7 @@ export default function Map({
   drawingRouteRef.current = drawingRoute
   onDrawingRouteChangeRef.current = onDrawingRouteChange
   onRouteLoadingChangeRef.current = onRouteLoadingChange
+  onRouteFinishedRef.current = onRouteFinished
   onDrawingPointRef.current = onDrawingPoint
   onInsertDrawingPointRef.current = onInsertDrawingPoint
   onStartMovingDrawingPointRef.current = onStartMovingDrawingPoint
@@ -1384,10 +1389,20 @@ export default function Map({
   }, [drawingPoints, drawingRoute, isDrawingPath, isMapReady])
 
   useEffect(() => {
+    const cancelRoute = () => {
+      if (!routeAbortRef.current) return
+      routeCalculationIdRef.current += 1
+      routeAbortRef.current.abort()
+    }
+    window.addEventListener('trace-route-cancel', cancelRoute)
+    return () => window.removeEventListener('trace-route-cancel', cancelRoute)
+  }, [])
+
+  useEffect(() => {
     const calculationId = ++routeCalculationIdRef.current
     if (!isMapReady) return
 
-    if (!isDrawingPath || !drawingRouteCommand.shouldRoute) {
+    if (!isDrawingPath || !drawingRouteCommand.shouldRoute || !isAppVisible) {
       onRouteLoadingChangeRef.current?.(false)
       return
     }
@@ -1397,6 +1412,7 @@ export default function Map({
       onDrawingRouteChangeRef.current?.(currentPoints)
       onDrawingErrorRef.current?.('')
       onRouteLoadingChangeRef.current?.(false)
+      onRouteFinishedRef.current?.()
       return
     }
 
@@ -1431,16 +1447,18 @@ export default function Map({
           }`,
         )
       }
+      onRouteFinishedRef.current?.()
       return
     }
 
     const controller = new AbortController()
+    routeAbortRef.current = controller
     onRouteLoadingChangeRef.current?.(true)
     const debounceTimer = window.setTimeout(async () => {
       if (calculationId !== routeCalculationIdRef.current) return
       onDrawingRouteChangeRef.current?.([])
       onDrawingErrorRef.current?.('')
-      const timeout = window.setTimeout(
+      const timeout = !isNativeApp && window.setTimeout(
         () =>
           controller.abort(
             new DOMException('The route calculation timed out.', 'TimeoutError'),
@@ -1496,6 +1514,9 @@ export default function Map({
         window.clearTimeout(timeout)
         if (calculationId === routeCalculationIdRef.current) {
           onRouteLoadingChangeRef.current?.(false)
+          if (!controller.signal.aborted || controller.signal.reason?.name === 'TimeoutError') {
+            onRouteFinishedRef.current?.()
+          }
         }
       }
     }, DRAWING_ROUTE_DEBOUNCE_MS)
@@ -1503,11 +1524,13 @@ export default function Map({
     return () => {
       window.clearTimeout(debounceTimer)
       controller.abort()
+      if (routeAbortRef.current === controller) routeAbortRef.current = null
     }
   }, [
     drawingRouteCommand.id,
     drawingRouteCommand.shouldRoute,
     isDrawingPath,
+    isAppVisible,
     isMapReady,
   ])
 

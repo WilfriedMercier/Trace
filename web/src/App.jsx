@@ -18,6 +18,8 @@ import { combineTracksForElevationProfile } from './elevationProfile.js'
 import { baseLayers, overlayLayers } from './layers.js'
 import { isNativeApp } from './apiBase.js'
 import { useUnavailableLayers } from './serviceStatus.js'
+import { clearDrawingDraft, loadDrawingDraft, saveDrawingDraft } from './drawingDraft.js'
+import { SEARCH_PROBE_TIMEOUT_MS, SEARCH_RECHECK_MS, SEARCH_TIMEOUT_MS, searchPlaces, watchSearchConnectivity } from './geocoding.js'
 import {
   createFolderRecord,
   createHikeRecord,
@@ -34,7 +36,6 @@ import {
   updateMagicLinkOrder,
 } from './libraryApi.js'
 
-const GEOCODING_URL = 'https://data.geopf.fr/geocodage/search'
 const TRACK_COLORS = [
   '#4e79a7',
   '#f28e2b',
@@ -112,6 +113,8 @@ function createDrawingTrack(routePoints) {
 }
 
 function LayerSwitcher({
+  isOpen,
+  onOpenChange,
   current,
   onSelect,
   activeOverlays,
@@ -121,12 +124,10 @@ function LayerSwitcher({
   const [infoKey, setInfoKey] = useState(null)
   const triggerRef = useRef(null)
   const containerRef = useRef(null)
-  const [isPinnedOpen, setIsPinnedOpen] = useState(false)
   const [activeTab, setActiveTab] = useState('base')
-  const isOpen = isPinnedOpen
 
   const closeMenu = () => {
-    setIsPinnedOpen(false)
+    onOpenChange(false)
   }
 
   useEffect(() => {
@@ -195,7 +196,7 @@ function LayerSwitcher({
         aria-label={`Couches de carte (fond actuel : ${baseLayers[current].name})`}
         aria-expanded={isOpen}
         aria-controls="layer-switcher-menu"
-        onClick={() => setIsPinnedOpen((open) => !open)}
+        onClick={() => onOpenChange(!isOpen)}
       >
         <svg
           aria-hidden="true"
@@ -348,7 +349,7 @@ function TerrainToggle({ is3dEnabled, onToggle }) {
   )
 }
 
-function DrawingPathControl({ isActive, onToggle }) {
+function DrawingPathControl({ isActive, onToggle, disabled }) {
   return (
     <button
       type="button"
@@ -357,6 +358,7 @@ function DrawingPathControl({ isActive, onToggle }) {
       aria-pressed={isActive}
       title={isActive ? 'Quitter le traçage' : 'Tracer une randonnée'}
       onClick={onToggle}
+      disabled={disabled}
     >
       <svg
         aria-hidden="true"
@@ -481,16 +483,87 @@ function PlaceSearch({
   activeControl,
   onActivate,
   onDeactivate,
+  closeSignal,
 }) {
   const inputId = useId()
   const inputRef = useRef(null)
+  const containerRef = useRef(null)
   const requestRef = useRef(null)
+  const connectedRef = useRef(!isNativeApp && navigator.onLine)
+  const ignoreKeyboardHideRef = useRef(false)
+  const connectionGenerationRef = useRef(0)
   const [query, setQuery] = useState('')
   const [results, setResults] = useState([])
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState('')
   const [isCollapsed, setIsCollapsed] = useState(false)
   const [isPinnedOpen, setIsPinnedOpen] = useState(false)
+  const [availability, setAvailability] = useState(
+    () => isNativeApp ? 'checking' : !navigator.onLine ? 'unavailable' : 'available',
+  )
+  const [connectionVersion, setConnectionVersion] = useState(0)
+
+  useEffect(() => {
+    if (availability === 'available') setError('')
+  }, [availability])
+
+  useEffect(() => {
+    let initial = true
+    return watchSearchConnectivity((online) => {
+      connectedRef.current = online
+      if (!initial) connectionGenerationRef.current += 1
+      if (online) {
+        if (isNativeApp && !initial) setConnectionVersion((version) => version + 1)
+        initial = false
+        setAvailability(isNativeApp ? 'checking' : 'available')
+        return
+      }
+      initial = false
+      requestRef.current?.abort()
+      requestRef.current = null
+      setResults([])
+      setIsLoading(false)
+      setIsPinnedOpen(false)
+      setAvailability('unavailable')
+    }, isNativeApp)
+  }, [])
+
+  useEffect(() => {
+    if (!isNativeApp || availability === 'available') return
+    if (availability === 'unavailable') {
+      const timer = setTimeout(() => {
+        if (connectedRef.current) setAvailability('checking')
+      }, SEARCH_RECHECK_MS)
+      return () => clearTimeout(timer)
+    }
+    if (!connectedRef.current) {
+      setAvailability('unavailable')
+      return
+    }
+    const controller = new AbortController()
+    const generation = connectionGenerationRef.current
+    const timer = setTimeout(() => controller.abort(
+      new DOMException('Search timed out.', 'TimeoutError'),
+    ), SEARCH_PROBE_TIMEOUT_MS)
+    searchPlaces('Paris', controller.signal).then(
+      () => {
+        if (!controller.signal.aborted && connectedRef.current &&
+            generation === connectionGenerationRef.current) {
+          setAvailability('available')
+        }
+      },
+      () => {
+        if (generation !== connectionGenerationRef.current) return
+        if (!controller.signal.aborted || controller.signal.reason?.name === 'TimeoutError') {
+          setAvailability('unavailable')
+        }
+      },
+    )
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }, [availability, connectionVersion])
 
   useEffect(
     () => () => {
@@ -507,10 +580,11 @@ function PlaceSearch({
     setResults([])
     setIsLoading(false)
     setError('')
-    setIsPinnedOpen(false)
+    setIsPinnedOpen(event.target.value.length > 0)
   }
 
   const resetSearch = useCallback(() => {
+    ignoreKeyboardHideRef.current = false
     requestRef.current?.abort()
     requestRef.current = null
     setQuery('')
@@ -524,12 +598,46 @@ function PlaceSearch({
     if (activeControl === 'elevation') resetSearch()
   }, [activeControl, resetSearch])
 
+  useEffect(() => {
+    if (!closeSignal) return
+    resetSearch()
+    setIsCollapsed(true)
+    inputRef.current?.blur()
+  }, [closeSignal, resetSearch])
+
+  useEffect(() => {
+    if (!isNativeApp || (activeControl !== 'search' && !isPinnedOpen)) return
+    const handleKeyboardHidden = () => {
+      if (ignoreKeyboardHideRef.current) return
+      resetSearch()
+      setIsCollapsed(true)
+      inputRef.current?.blur()
+      onDeactivate('search')
+    }
+    window.addEventListener('trace-keyboard-hidden', handleKeyboardHidden)
+    return () => window.removeEventListener('trace-keyboard-hidden', handleKeyboardHidden)
+  }, [activeControl, isPinnedOpen, onDeactivate, resetSearch])
+
+  useEffect(() => {
+    if (activeControl !== 'search' && !isPinnedOpen) return
+    const closeOnOutsidePointer = (event) => {
+      if (containerRef.current?.contains(event.target)) return
+      resetSearch()
+      setIsCollapsed(true)
+      inputRef.current?.blur()
+      onDeactivate('search')
+    }
+    document.addEventListener('pointerdown', closeOnOutsidePointer, true)
+    return () => document.removeEventListener('pointerdown', closeOnOutsidePointer, true)
+  }, [activeControl, isPinnedOpen, onDeactivate, resetSearch])
+
   const clearSearch = () => {
     resetSearch()
     inputRef.current?.focus()
   }
 
   const handleFocusLeave = (event) => {
+    if (!event.relatedTarget) return
     if (event.currentTarget.contains(event.relatedTarget)) return
     resetSearch()
     onDeactivate('search')
@@ -547,8 +655,10 @@ function PlaceSearch({
   const handleSearch = async (event) => {
     event.preventDefault()
     const searchTerm = query.trim()
-    if (!searchTerm) return
+    if (!searchTerm || availability !== 'available') return
 
+    ignoreKeyboardHideRef.current = true
+    inputRef.current?.blur()
     requestRef.current?.abort()
     const controller = new AbortController()
     requestRef.current = controller
@@ -557,19 +667,15 @@ function PlaceSearch({
     setResults([])
     setError('')
 
+    const timeout = isNativeApp
+      ? setTimeout(() => controller.abort(
+          new DOMException('Search timed out.', 'TimeoutError'),
+        ), SEARCH_TIMEOUT_MS)
+      : null
     try {
-      const url = `${GEOCODING_URL}?q=${encodeURIComponent(searchTerm)}&limit=5`
-      const response = await fetch(url, { signal: controller.signal })
-      if (!response.ok) {
-        throw new Error(`Geocoding request failed (${response.status})`)
-      }
-
-      const data = await response.json()
-      if (!Array.isArray(data.features)) {
-        throw new Error('Geocoding response did not contain features')
-      }
-
-      const places = data.features.filter((feature) => {
+      const features = await searchPlaces(searchTerm, controller.signal)
+      if (requestRef.current !== controller || controller.signal.aborted) return
+      const places = features.filter((feature) => {
         if (!feature || typeof feature !== 'object') return false
         const coordinates = feature.geometry?.coordinates
         return (
@@ -586,9 +692,12 @@ function PlaceSearch({
       setResults(places)
       if (places.length === 0) setError('Aucun lieu trouvé.')
     } catch (requestError) {
-      if (requestError?.name === 'AbortError') return
+      if (requestRef.current !== controller) return
+      if (controller.signal.aborted && controller.signal.reason?.name !== 'TimeoutError') return
+      if (isNativeApp) setAvailability('unavailable')
       setError('La recherche est indisponible. Réessayez.')
     } finally {
+      clearTimeout(timeout)
       if (requestRef.current === controller) {
         requestRef.current = null
         setIsLoading(false)
@@ -610,35 +719,45 @@ function PlaceSearch({
 
   return (
     <div
-      className={`place-search${is3dEnabled ? ' is-3d' : ''}${isPinnedOpen ? ' is-open' : ''}${isCollapsed || activeControl === 'elevation' ? ' is-collapsed' : ''}`}
-      onMouseEnter={() => setIsCollapsed(false)}
-      onMouseLeave={() => setIsCollapsed(false)}
+      ref={containerRef}
+      className={`place-search${is3dEnabled ? ' is-3d' : ''}${availability !== 'available' ? ' is-unavailable' : ''}${isPinnedOpen ? ' is-open' : ''}${isCollapsed || activeControl === 'elevation' ? ' is-collapsed' : ''}`}
+      onMouseEnter={() => { if (!isNativeApp) setIsCollapsed(false) }}
+      onMouseLeave={() => { if (!isNativeApp) setIsCollapsed(false) }}
       onFocusCapture={() => {
         setIsCollapsed(false)
         onActivate('search')
       }}
       onBlur={handleFocusLeave}
     >
-      <form className="place-search-form" role="search" onSubmit={handleSearch}>
+      <form className="place-search-form" role="search" aria-busy={isLoading} onSubmit={handleSearch}>
         <button
           type="button"
           className="place-search-icon"
-          aria-label="Rechercher un lieu"
-          onClick={() => inputRef.current?.focus()}
+          aria-label={availability === 'available' ? 'Rechercher un lieu' : 'Recherche indisponible'}
+          title={availability === 'available' ? 'Rechercher un lieu' : 'Recherche indisponible'}
+          disabled={availability !== 'available'}
+          onClick={() => {
+            setIsCollapsed(false)
+            requestAnimationFrame(() => inputRef.current?.focus())
+          }}
         >
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 24 24"
-            width="22"
-            height="22"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-          >
-            <circle cx="10.8" cy="10.8" r="6.8" />
-            <path d="m16 16 4.5 4.5" />
-          </svg>
+          {isLoading ? (
+            <span className="place-search-spinner" aria-hidden="true" />
+          ) : (
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              width="22"
+              height="22"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+            >
+              <circle cx="10.8" cy="10.8" r="6.8" />
+              <path d="m16 16 4.5 4.5" />
+            </svg>
+          )}
         </button>
         <label className="sr-only" htmlFor={inputId}>
           Rechercher un lieu en France
@@ -651,9 +770,11 @@ function PlaceSearch({
           inputMode="search"
           value={query}
           onChange={handleQueryChange}
+          onFocus={() => { ignoreKeyboardHideRef.current = false }}
           onKeyDown={handleEscape}
           placeholder="Rechercher un lieu"
           autoComplete="off"
+          disabled={availability !== 'available'}
         />
         {query && (
           <button
@@ -679,16 +800,24 @@ function PlaceSearch({
         <button
           type="submit"
           className="place-search-submit"
-          disabled={isLoading || query.trim().length === 0}
+          onPointerDown={() => { ignoreKeyboardHideRef.current = true }}
+          disabled={availability !== 'available' || isLoading || query.trim().length === 0}
         >
           Rechercher
         </button>
       </form>
 
-      {(isLoading || error || results.length > 0) && (
+      {(availability !== 'available' || isLoading || error || results.length > 0) && (
         <div className="place-search-results" aria-live="polite">
+          {availability !== 'available' && (
+            <div className="place-search-message">
+              {availability === 'checking'
+                ? 'Vérification de la recherche…'
+                : 'La recherche est indisponible. Nouvelle vérification automatique.'}
+            </div>
+          )}
           {isLoading && <div className="place-search-message">Recherche…</div>}
-          {error && <div className="place-search-message">{error}</div>}
+          {availability === 'available' && error && <div className="place-search-message">{error}</div>}
           {results.map((feature, index) => (
             <button
               type="button"
@@ -734,6 +863,10 @@ export default function App() {
   const [restoreView, setRestoreView] = useState(null)
   const viewTimerRef = useRef(null)
   const [activeControl, setActiveControl] = useState(null)
+  const [searchCloseSignal, setSearchCloseSignal] = useState(0)
+  const [isLayerSwitcherOpen, setIsLayerSwitcherOpen] = useState(false)
+  const [isAccountMenuOpen, setIsAccountMenuOpen] = useState(false)
+  const [isHikePanelOpen, setIsHikePanelOpen] = useState(false)
   const [tracks, setTracks] = useState([])
   const [hikeResetSignal, setHikeResetSignal] = useState(0)
   const [libraryFolders, setLibraryFolders] = useState({ version: 0, folders: [], folderByFileId: {} })
@@ -808,18 +941,32 @@ export default function App() {
     useState(false)
   const [drawingModal, setDrawingModal] = useState(null)
   const [drawingModalError, setDrawingModalError] = useState('')
+  const [isDrawingSaving, setIsDrawingSaving] = useState(false)
   const [drawingTitle, setDrawingTitle] = useState('')
   const [exportFileName, setExportFileName] = useState('')
   const [exportFormat, setExportFormat] = useState('geojson')
   const [undoDrawingSnapshots, setUndoDrawingSnapshots] = useState([])
   const [redoDrawingSnapshots, setRedoDrawingSnapshots] = useState([])
   const [drawingError, setDrawingError] = useState('')
+  const [draftReady, setDraftReady] = useState(!isNativeApp)
+  const [draftStorageError, setDraftStorageError] = useState('')
+  const [isAppVisible, setIsAppVisible] = useState(
+    () => !isNativeApp || document.visibilityState !== 'hidden',
+  )
   drawingPointsRef.current = drawingPoints
   drawingRouteRef.current = drawingRoute
 
   const updateDrawingRoute = (route) => {
     drawingRouteRef.current = route
     setDrawingRoute(route)
+  }
+
+  const restoreDrawingSnapshot = (snapshot) => {
+    drawingPointsRef.current = snapshot.points
+    drawingModesRef.current = snapshot.modes
+    setDrawingPoints(snapshot.points)
+    setDrawingModes(snapshot.modes)
+    updateDrawingRoute(snapshot.route)
   }
 
   useEffect(() => {
@@ -889,6 +1036,7 @@ export default function App() {
   }, [shareToken])
 
   const handleHikePanelOpenChange = useCallback((isOpen) => {
+    setIsHikePanelOpen(isOpen)
     if (isOpen) setIsMagicPanelOpen(false)
   }, [])
 
@@ -1217,6 +1365,115 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  useEffect(() => {
+    if (!isNativeApp || shareToken) return
+    let active = true
+    loadDrawingDraft().then((draft) => {
+      if (!active) return
+      if (draft) {
+        if (
+          !Array.isArray(draft.points) || !Array.isArray(draft.route) ||
+          !Array.isArray(draft.modes) || !Array.isArray(draft.undo) ||
+          !Array.isArray(draft.redo) || typeof draft.pending !== 'boolean'
+        ) {
+          throw new Error('Brouillon de randonnée invalide.')
+        }
+        drawingPointsRef.current = draft.points
+        drawingRouteRef.current = draft.route
+        drawingModesRef.current = draft.modes
+        setDrawingPoints(draft.points)
+        setDrawingRoute(draft.route)
+        setDrawingModes(draft.modes)
+        setDrawingMode(draft.mode === 'straight' ? 'straight' : 'road')
+        setUndoDrawingSnapshots(draft.undo)
+        setRedoDrawingSnapshots(draft.redo)
+        setDrawingError(draft.error ?? '')
+        setDrawingRouteCommand((command) => ({
+          id: command.id + 1,
+          shouldRoute: draft.pending,
+        }))
+        setIsDrawingPath(true)
+      }
+      setDraftReady(true)
+    }).catch((error) => {
+      if (!active) return
+      console.error('Impossible de restaurer le brouillon de randonnée.', error)
+      setDraftStorageError('Impossible de restaurer le brouillon de randonnée. Redémarrez l’application.')
+    })
+    return () => { active = false }
+  }, [shareToken])
+
+  useEffect(() => {
+    if (!isNativeApp || !draftReady || shareToken) return
+    const operation = isDrawingPath
+      ? saveDrawingDraft({
+          points: drawingPoints,
+          route: drawingRoute,
+          modes: drawingModes,
+          mode: drawingMode,
+          undo: undoDrawingSnapshots,
+          redo: redoDrawingSnapshots,
+          pending: drawingRouteCommand.shouldRoute,
+          error: drawingError,
+        })
+      : clearDrawingDraft()
+    operation.then(
+      () => setDraftStorageError(''),
+      (error) => {
+        console.error('Impossible de sauvegarder le brouillon de randonnée.', error)
+        setDraftStorageError('Impossible de sauvegarder le brouillon de randonnée sur cet appareil.')
+      },
+    )
+  }, [draftReady, shareToken, isDrawingPath, drawingPoints, drawingRoute,
+    drawingModes, drawingMode, undoDrawingSnapshots, redoDrawingSnapshots,
+    drawingRouteCommand.shouldRoute, drawingError])
+
+  useEffect(() => {
+    if (!isNativeApp) return
+    const updateVisibility = () => setIsAppVisible(document.visibilityState !== 'hidden')
+    const pause = () => setIsAppVisible(false)
+    const resume = () => setIsAppVisible(true)
+    document.addEventListener('visibilitychange', updateVisibility)
+    window.addEventListener('trace-app-pause', pause)
+    window.addEventListener('trace-app-resume', resume)
+    return () => {
+      document.removeEventListener('visibilitychange', updateVisibility)
+      window.removeEventListener('trace-app-pause', pause)
+      window.removeEventListener('trace-app-resume', resume)
+    }
+  }, [])
+
+  useEffect(() => {
+    const cancelRoute = () => {
+      if (!isRouteLoading) return
+      const previousSnapshot = undoDrawingSnapshots.at(-1)
+      if (previousSnapshot) {
+        restoreDrawingSnapshot(previousSnapshot)
+        setUndoDrawingSnapshots((snapshots) => snapshots.slice(0, -1))
+        setDrawingError('')
+      } else {
+        setDrawingError('Impossible de restaurer le parcours avant le calcul annulé.')
+      }
+      setDrawingRouteCommand((command) => ({
+        id: command.id + 1,
+        shouldRoute: false,
+      }))
+      setIsRouteLoading(false)
+    }
+    const handleKeyDown = (event) => {
+      if (isNativeApp || !isRouteLoading || event.key !== 'Escape') return
+      event.preventDefault()
+      event.stopPropagation()
+      window.dispatchEvent(new Event('trace-route-cancel'))
+    }
+    window.addEventListener('trace-route-cancel', cancelRoute)
+    window.addEventListener('keydown', handleKeyDown, true)
+    return () => {
+      window.removeEventListener('trace-route-cancel', cancelRoute)
+      window.removeEventListener('keydown', handleKeyDown, true)
+    }
+  }, [isRouteLoading, undoDrawingSnapshots])
+
   const toggleDrawingPath = () => {
     if (isDrawingPath) {
       setIsDrawingPath(false)
@@ -1273,6 +1530,41 @@ export default function App() {
     setHoveredPoint(null)
   }
 
+  useEffect(() => {
+    if (!isNativeApp) return
+    const handleBack = () => {
+      if (isRouteLoading) {
+        window.dispatchEvent(new Event('trace-route-cancel'))
+        return
+      }
+      const dialog = [...document.querySelectorAll('dialog[open]')].at(-1)
+      if (dialog) {
+        if (dialog.dispatchEvent(new Event('cancel', { cancelable: true }))) dialog.close()
+        return
+      }
+      if (isOfflineMapsOpen || selectingOfflineMap) {
+        window.dispatchEvent(new Event('trace-offline-back'))
+      } else if (isAccountMenuOpen) {
+        setIsAccountMenuOpen(false)
+      } else if (isHikePanelOpen) {
+        setHikePanelCloseSignal((signal) => signal + 1)
+      } else if (isLayerSwitcherOpen) {
+        setIsLayerSwitcherOpen(false)
+      } else if (isMagicPanelOpen) {
+        setIsMagicPanelOpen(false)
+      } else if (activeControl === 'search') {
+        setSearchCloseSignal((signal) => signal + 1)
+        setActiveControl(null)
+      } else if (profileTrack) {
+        handleProfileClose()
+      }
+    }
+    window.addEventListener('trace-android-back', handleBack)
+    return () => window.removeEventListener('trace-android-back', handleBack)
+  }, [isRouteLoading, isOfflineMapsOpen, selectingOfflineMap, isAccountMenuOpen,
+    isHikePanelOpen, isLayerSwitcherOpen, isMagicPanelOpen, activeControl,
+    profileTrack, isDrawingPath])
+
   const openSaveDrawingModal = () => {
     setDrawingTitle('')
     setDrawingModalError('')
@@ -1286,8 +1578,9 @@ export default function App() {
     setDrawingModal('export')
   }
 
-  const saveDrawing = (event) => {
+  const saveDrawing = async (event) => {
     event.preventDefault()
+    if (isDrawingSaving) return
     const title = drawingTitle.trim()
     const positions = drawingRoute.length > 0 ? drawingRoute : drawingPoints
     if (!title) {
@@ -1308,8 +1601,21 @@ export default function App() {
       color: getTrackColor(tracks.length),
       geojson: createTrackGeoJson(positions),
     }
+    if (isNativeApp) {
+      setIsDrawingSaving(true)
+      try {
+        await createHikeRecord(savedTrack)
+      } catch (error) {
+        console.error('Impossible d’enregistrer la randonnée.', error)
+        setDrawingModalError('Impossible d’enregistrer la randonnée sur cet appareil.')
+        setIsDrawingSaving(false)
+        return
+      }
+      setIsDrawingSaving(false)
+    } else {
+      persist(() => createHikeRecord(savedTrack))
+    }
     setTracks((currentTracks) => [...currentTracks, savedTrack])
-    persist(() => createHikeRecord(savedTrack))
     setActiveProfileFileId(fileId)
     setHoveredPoint(null)
     setIsDrawingPath(false)
@@ -1482,10 +1788,7 @@ export default function App() {
       currentSnapshot,
     ])
     setUndoDrawingSnapshots((snapshots) => snapshots.slice(0, -1))
-    drawingPointsRef.current = previousSnapshot.points
-    updateDrawingModes(previousSnapshot.modes)
-    setDrawingPoints(previousSnapshot.points)
-    updateDrawingRoute(previousSnapshot.route)
+    restoreDrawingSnapshot(previousSnapshot)
     setIsRouteLoading(false)
     setDrawingRouteCommand((command) => ({
       id: command.id + 1,
@@ -1507,10 +1810,7 @@ export default function App() {
       currentSnapshot,
     ])
     setRedoDrawingSnapshots((snapshots) => snapshots.slice(0, -1))
-    drawingPointsRef.current = nextSnapshot.points
-    updateDrawingModes(nextSnapshot.modes)
-    setDrawingPoints(nextSnapshot.points)
-    updateDrawingRoute(nextSnapshot.route)
+    restoreDrawingSnapshot(nextSnapshot)
     setIsRouteLoading(false)
     setDrawingRouteCommand((command) => ({
       id: command.id + 1,
@@ -1579,6 +1879,10 @@ export default function App() {
           onDrawingError={setDrawingError}
           onDrawingRouteChange={updateDrawingRoute}
           onRouteLoadingChange={setIsRouteLoading}
+          onRouteFinished={() => setDrawingRouteCommand((command) =>
+            command.shouldRoute ? { ...command, shouldRoute: false } : command,
+          )}
+          isAppVisible={isAppVisible}
           selectingOfflineMap={selectingOfflineMap}
           offlineSelectionControlsHeight={offlineSelectionControlsHeight}
           onOfflineBoundsChange={setOfflineBounds}
@@ -1587,6 +1891,8 @@ export default function App() {
         />
         {!shareToken && (
         <AccountMenu
+          isOpen={isAccountMenuOpen}
+          onOpenChange={setIsAccountMenuOpen}
           theme={theme}
           onSessionChange={handleSessionChange}
           onOpenMagicLinks={openMagicPanel}
@@ -1622,6 +1928,8 @@ export default function App() {
           />
         )}
         <LayerSwitcher
+          isOpen={isLayerSwitcherOpen}
+          onOpenChange={setIsLayerSwitcherOpen}
           current={selected}
           onSelect={setSelected}
           activeOverlays={activeOverlays}
@@ -1702,6 +2010,7 @@ export default function App() {
           <DrawingPathControl
             isActive={isDrawingPath}
             onToggle={toggleDrawingPath}
+            disabled={!draftReady}
           />
         )}
         {profileTrack && (
@@ -1863,11 +2172,11 @@ export default function App() {
           aria-labelledby="drawing-modal-title"
           onCancel={(event) => {
             event.preventDefault()
-            setDrawingModal(null)
+            if (!isDrawingSaving) setDrawingModal(null)
           }}
           onClose={() => setDrawingModal(null)}
           onClick={(event) => {
-            if (event.target === event.currentTarget) {
+            if (!isDrawingSaving && event.target === event.currentTarget) {
               setDrawingModal(null)
             }
           }}
@@ -1903,13 +2212,14 @@ export default function App() {
                     type="button"
                     className="file-import-modal-cancel"
                     onClick={() => setDrawingModal(null)}
+                    disabled={isDrawingSaving}
                   >
                     Annuler
                   </button>
                   <button
                     type="submit"
                     className="file-import-modal-submit"
-                    disabled={!drawingTitle.trim()}
+                    disabled={!drawingTitle.trim() || isDrawingSaving}
                   >
                     Enregistrer
                   </button>
@@ -2037,7 +2347,13 @@ export default function App() {
           activeControl={activeControl}
           onActivate={setActiveControl}
           onDeactivate={deactivateControl}
+          closeSignal={searchCloseSignal}
         />
+        {draftStorageError && (
+          <div className="drawing-storage-error" role="alert">
+            {draftStorageError}
+          </div>
+        )}
         {isRouteLoading && (
           <div
             className="drawing-route-loading"
@@ -2046,7 +2362,12 @@ export default function App() {
           >
             <div className="drawing-route-loading-card">
               <span className="drawing-route-spinner" aria-hidden="true" />
-              <span>Calcul de l’itinéraire pédestre…</span>
+              <span>
+                Calcul de l’itinéraire pédestre…
+                <small className="drawing-route-cancel-hint">
+                  {isNativeApp ? 'Utilisez Retour pour annuler le calcul.' : 'Appuyez sur Échap pour annuler le calcul.'}
+                </small>
+              </span>
             </div>
           </div>
         )}

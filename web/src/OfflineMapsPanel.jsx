@@ -86,6 +86,17 @@ export default function OfflineMapsPanel({
 
   const isDownloading = Boolean(progress)
   useEffect(() => {
+    if (!isOpen && !selecting && !isDownloading) return
+    const handleBack = () => {
+      if (isDownloading) controllerRef.current?.abort()
+      else if (selecting) onCancelSelection()
+      else onClose()
+    }
+    window.addEventListener('trace-offline-back', handleBack)
+    return () => window.removeEventListener('trace-offline-back', handleBack)
+  }, [isOpen, selecting, isDownloading, onCancelSelection, onClose])
+
+  useEffect(() => {
     if (!selecting && !isDownloading) return
     const handleEscape = (event) => {
       if (event.key !== 'Escape') return

@@ -32,7 +32,7 @@ defaulting to 1×.
 
 The place search uses the Géoplateforme geocoding API
 (`https://data.geopf.fr/geocodage/search`), which is accessible without an API
-key.
+key. Search is disabled while offline and shows a spinner while awaiting results.
 
 The hike-drawing tool calculates pedestrian routes through the Géoplateforme
 navigation API (`bdtopo-osrm`, shortest-path optimization). Requests are
@@ -41,6 +41,8 @@ published rate limit. Undo/redo reuse cached routes, inserting a midpoint keeps
 the current route, and moving a waypoint requests a new route only after it is
 dropped. The map and elevation profile update from the returned route; the
 interface shows a loading overlay while it is being calculated.
+Press Escape on the web or Android Back to cancel the calculation and revert
+the pending waypoint edit.
 
 The right-side import panel accepts multiple GeoJSON and GPX files by file
 picker or drag-and-drop. GeoJSON `LineString`/`MultiLineString` features,
@@ -179,6 +181,18 @@ no account and no magic links. `VITE_API_BASE` is the server URL used for
 `/api/...` calls; sign-in and the saved library additionally require the server
 to allow cross-origin credentialed requests from the app, which is not
 implemented yet.
+
+On Android, place search is disabled when the device has no validated internet
+connection or when the geocoding service does not respond promptly. Native
+connectivity changes are monitored continuously;
+an unavailable service is checked again automatically.
+The current drawing and its undo history are saved locally; an unfinished
+request is restarted when the app returns to the foreground or is reopened.
+Android does not guarantee that requests continue while the app is
+backgrounded. Discarding the drawing clears its draft; saving it clears the
+draft after the hike has been stored.
+Android Back closes the active search or menu, and closes the drawing panel
+with its normal discard confirmation. It does not exit the app.
 
 On Android, the menu's **Cartes hors ligne** panel can download, rename and delete
 regions of the default Plan IGN layer. Pan and zoom beneath the selection

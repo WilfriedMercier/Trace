@@ -7,10 +7,11 @@ export default function AccountMenu({
   onSessionChange,
   onOpenMagicLinks,
   onOpenOfflineMaps,
+  isOpen,
+  onOpenChange,
 }) {
   const menuRef = useRef(null)
   const dialogRef = useRef(null)
-  const [isOpen, setIsOpen] = useState(false)
   const [isLoginOpen, setIsLoginOpen] = useState(false)
   const [isCheckingSession, setIsCheckingSession] = useState(true)
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -64,12 +65,12 @@ export default function AccountMenu({
     if (!isOpen) return undefined
 
     const closeOnOutsideClick = (event) => {
-      if (!menuRef.current?.contains(event.target)) setIsOpen(false)
+      if (!menuRef.current?.contains(event.target)) onOpenChange(false)
     }
     document.addEventListener('pointerdown', closeOnOutsideClick)
     return () =>
       document.removeEventListener('pointerdown', closeOnOutsideClick)
-  }, [isOpen])
+  }, [isOpen, onOpenChange])
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -131,7 +132,7 @@ export default function AccountMenu({
       setUser(null)
       onSessionChange(null)
       setNotice({ id: Date.now(), text: 'Déconnecté' })
-      setIsOpen(false)
+      onOpenChange(false)
     } catch (logoutError) {
       setError(
         logoutError instanceof Error
@@ -146,7 +147,7 @@ export default function AccountMenu({
       className={`account-menu${isOpen ? ' is-open' : ''}`}
       ref={menuRef}
       onKeyDown={(event) => {
-        if (event.key === 'Escape' && !isLoginOpen) setIsOpen(false)
+        if (event.key === 'Escape' && !isLoginOpen) onOpenChange(false)
       }}
     >
       <button
@@ -155,7 +156,7 @@ export default function AccountMenu({
         aria-label="Ouvrir le menu du compte"
         aria-expanded={isOpen}
         aria-controls="account-menu-panel"
-        onClick={() => setIsOpen((open) => !open)}
+        onClick={() => onOpenChange(!isOpen)}
       >
         <svg
           aria-hidden="true"
@@ -224,7 +225,7 @@ export default function AccountMenu({
                 aria-label="Se connecter"
                 title="Se connecter"
                 onClick={() => {
-                  setIsOpen(false)
+                  onOpenChange(false)
                   setError('')
                   setIsLoginOpen(true)
                 }}
@@ -252,7 +253,7 @@ export default function AccountMenu({
               aria-label="Liens magiques"
               title="Liens magiques"
               onClick={() => {
-                setIsOpen(false)
+                onOpenChange(false)
                 onOpenMagicLinks?.()
               }}
             >
@@ -279,7 +280,7 @@ export default function AccountMenu({
               aria-label="Cartes hors ligne"
               title="Cartes hors ligne"
               onClick={() => {
-                setIsOpen(false)
+                onOpenChange(false)
                 onOpenOfflineMaps?.()
               }}
             >
