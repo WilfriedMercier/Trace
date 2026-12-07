@@ -227,10 +227,6 @@ export default function OfflineMapsPanel({
                 <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="m6 6 12 12M18 6 6 18" /></svg>
               </button>
             </div>
-            <button type="button" className="file-import-modal-submit" disabled={drawingActive} onClick={() => {
-              setError('')
-              onSelect()
-            }}>Télécharger une carte</button>
             {drawingActive && <p>Terminez le tracé en cours avant de sélectionner une carte.</p>}
             {maps.length === 0 && <p>Aucune carte téléchargée.</p>}
             <ul className="offline-maps-list">
@@ -254,11 +250,11 @@ export default function OfflineMapsPanel({
                   </button>
                   <div className="offline-maps-actions">
                     {map.status !== 'ready' && (
-                      <button type="button" className="file-import-detail-action" disabled={drawingActive} aria-label={`Reprendre ${getMapName(map)}`} title={`Reprendre ${getMapName(map)}`} onClick={() => startDownload(map)}>
+                      <button type="button" className="file-import-detail-action file-import-resume" disabled={drawingActive} aria-label={`Reprendre ${getMapName(map)}`} title={`Reprendre ${getMapName(map)}`} onClick={() => startDownload(map)}>
                         <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v12m-4-4 4 4 4-4M5 18v2h14v-2" /></svg>
                       </button>
                     )}
-                    <button type="button" className="file-import-detail-action" aria-label={`Renommer ${getMapName(map)}`} title={`Renommer ${getMapName(map)}`} onClick={() => {
+                    <button type="button" className="file-import-detail-action file-import-rename" aria-label={`Renommer ${getMapName(map)}`} title={`Renommer ${getMapName(map)}`} onClick={() => {
                       setError('')
                       setRenameValue(getMapName(map))
                       setRenaming(map)
@@ -276,6 +272,10 @@ export default function OfflineMapsPanel({
               ))}
             </ul>
             {error && !deleting && !renaming && <p className="offline-maps-error" role="alert">{error}</p>}
+            <button type="button" className="file-import-modal-submit offline-maps-download" disabled={drawingActive} onClick={() => {
+              setError('')
+              onSelect()
+            }}>Télécharger une carte</button>
           </div>
         </aside>
       )}

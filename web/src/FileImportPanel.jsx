@@ -1420,7 +1420,7 @@ export default function FileImportPanel({
                     </label>
                     <button
                       type="button"
-                      className="file-import-folder-action file-import-folder-control-action"
+                      className="file-import-folder-action file-import-folder-control-action file-import-rename"
                       aria-label={`Renommer le dossier ${folder.name}`}
                       title={`Renommer le dossier ${folder.name}`}
                       onClick={() => {
@@ -1677,7 +1677,7 @@ export default function FileImportPanel({
                       />
                       <button
                         type="button"
-                        className="file-import-detail-action"
+                        className="file-import-detail-action file-import-rename"
                         aria-label={`Renommer ${displayName}`}
                         title={`Renommer ${displayName}`}
                         onClick={() => {
