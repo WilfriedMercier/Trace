@@ -128,15 +128,21 @@ body {
 }
 
 .offline-maps-content {
+  display: flex;
   height: 100%;
+  flex-direction: column;
   overflow: auto;
 }
 
-.offline-maps-content > .file-import-modal-submit {
-  margin-top: 16px;
+.offline-maps-content > .offline-maps-download {
+  width: 100%;
+  flex: 0 0 auto;
+  margin-top: auto;
+  justify-content: center;
 }
 
 .offline-maps-list {
+  margin: 0 0 16px;
   padding: 0;
   list-style: none;
 }
@@ -147,7 +153,6 @@ body {
   justify-content: space-between;
   gap: 8px;
   padding: 12px 0;
-  border-bottom: 1px solid #d5dbe5;
 }
 
 .offline-maps-name {
@@ -1583,7 +1588,7 @@ body {
   flex: 1 1 0;
   box-sizing: border-box;
   flex-direction: column;
-  gap: 6px;
+  gap: 12px;
   overflow-y: auto;
   margin: 0;
   padding: 8px 20px;
@@ -1735,6 +1740,8 @@ body {
 }
 
 .file-import-folder-control-action.file-import-folder-delete {
+  border-color: #fda29b;
+  background: #fef3f2;
   color: #b42318;
 }
 
@@ -2117,12 +2124,56 @@ body {
 }
 
 .file-import-delete {
+  border-color: #fda29b;
+  background: #fef3f2;
   color: #b42318;
 }
 
 .file-import-delete:hover {
-  border-color: #fda29b;
-  background: #fef3f2;
+  border-color: #f97066;
+  background: #fee4e2;
+}
+
+.file-import-rename,
+.file-import-resume {
+  border-color: #b2ccff;
+  background: #eff6ff;
+  color: #0b57d0;
+}
+
+.file-import-resume {
+  border-color: #a6d8b8;
+  background: #e8f5ed;
+  color: #187344;
+}
+
+.file-import-folder-control-action.file-import-rename:hover,
+.file-import-rename:hover {
+  border-color: #84adff;
+  background: #dbeafe;
+}
+
+.file-import-resume:hover {
+  background: #d3ecdc;
+}
+
+.app[data-theme='dark'] .file-import-rename {
+  border-color: #2e5fa8;
+  background-color: #173a68;
+  color: #93c5fd;
+}
+
+.app[data-theme='dark'] .file-import-resume {
+  border-color: #2f7a52;
+  background-color: #14352a;
+  color: #86efac;
+}
+
+.app[data-theme='dark'] .file-import-delete,
+.app[data-theme='dark'] .file-import-folder-control-action.file-import-folder-delete {
+  border-color: #7a2e2e;
+  background-color: #3b1a1a;
+  color: #fda29b;
 }
 
 .file-import-color-picker:focus-visible,
@@ -2161,10 +2212,10 @@ body {
   justify-content: center;
   gap: 8px;
   padding: 20px 12px;
-  border: 1px dashed #98a2b3;
+  border: 2px dashed #5b9bf0;
   border-radius: 12px;
-  background: #f9fafb;
-  color: #344054;
+  background: linear-gradient(135deg, #eff6ff, #e8f5ed);
+  color: #0b57d0;
   cursor: pointer;
   font: inherit;
   text-align: center;
@@ -2177,8 +2228,8 @@ body {
 .file-drop-zone:hover,
 .file-drop-zone.is-dragging {
   border-color: #0b57d0;
-  background: #eff6ff;
-  color: #0b57d0;
+  background: linear-gradient(135deg, #dbeafe, #d3ecdc);
+  color: #0842a0;
 }
 
 .file-drop-zone:focus-visible {
@@ -2195,7 +2246,7 @@ body {
 }
 
 .file-drop-zone small {
-  color: #667085;
+  color: #475467;
   font-size: 0.75rem;
 }
 
@@ -3036,10 +3087,16 @@ body {
   color: var(--dark-muted);
 }
 
+.app[data-theme='dark'] .file-drop-zone {
+  border-color: #3b82c4;
+  background: linear-gradient(135deg, #14304f, #14352a);
+  color: #93c5fd;
+}
+
 .app[data-theme='dark'] .file-drop-zone:hover,
 .app[data-theme='dark'] .file-drop-zone.is-dragging {
   border-color: #60a5fa;
-  background-color: #173a68;
+  background: linear-gradient(135deg, #173a68, #1b4a38);
   color: #bfdbfe;
 }
 
