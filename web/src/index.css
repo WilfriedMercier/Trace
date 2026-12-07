@@ -71,6 +71,163 @@ body {
   font-weight: 600;
 }
 
+.offline-maps-panel {
+  position: absolute;
+  z-index: 1400;
+  top: 10px;
+  bottom: 10px;
+  right: 10px;
+  width: min(340px, calc(100vw - 40px));
+  box-sizing: border-box;
+  overflow: auto;
+  padding: 18px;
+  border: 1px solid #d5dbe5;
+  border-radius: 12px;
+  background: white;
+  color: #344054;
+  box-shadow: 0 8px 24px rgba(16, 24, 40, 0.2);
+}
+
+.offline-maps-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.offline-maps-heading h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.offline-maps-panel button,
+.offline-map-selection-controls button,
+.offline-maps-progress button {
+  cursor: pointer;
+}
+
+.offline-maps-panel > .file-import-modal-submit {
+  margin-top: 16px;
+}
+
+.offline-maps-list {
+  padding: 0;
+  list-style: none;
+}
+
+.offline-maps-list li {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 0;
+  border-bottom: 1px solid #d5dbe5;
+}
+
+.offline-maps-name {
+  min-width: 0;
+  padding: 0;
+  overflow-wrap: anywhere;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+
+.offline-maps-title {
+  display: flex;
+  min-height: 36px;
+  align-items: center;
+}
+
+.offline-maps-name small {
+  display: block;
+  margin-top: 4px;
+}
+
+.offline-maps-name .offline-maps-incomplete {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #b54708;
+}
+
+.app[data-theme='dark'] .offline-maps-name .offline-maps-incomplete {
+  color: #fdb022;
+}
+
+.offline-maps-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 4px;
+}
+
+.offline-map-selection-frame {
+  position: absolute;
+  z-index: 1100;
+  top: calc((100% - var(--offline-selection-bottom)) * 0.18);
+  right: 12%;
+  bottom: calc(var(--offline-selection-bottom) + (100% - var(--offline-selection-bottom)) * 0.18);
+  left: 12%;
+  border: 3px solid #0b57d0;
+  background: rgba(11, 87, 208, 0.12);
+  box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.2);
+  pointer-events: none;
+}
+
+.app.is-selecting-offline-map .account-menu,
+.app.is-selecting-offline-map .layer-switcher,
+.app.is-selecting-offline-map .drawing-path-trigger,
+.app.is-selecting-offline-map .file-import-panel {
+  display: none;
+}
+
+.offline-map-selection-controls {
+  position: absolute;
+  z-index: 1500;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  width: min(440px, calc(100% - 24px));
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: white;
+  color: #344054;
+  box-shadow: 0 8px 24px rgba(16, 24, 40, 0.2);
+}
+
+.offline-map-selection-controls p,
+.offline-maps-progress p {
+  margin: 4px 0 8px;
+}
+
+.offline-maps-progress button {
+  margin-top: 12px;
+}
+
+.offline-map-selection-controls > div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.offline-maps-error,
+.file-import-modal .offline-maps-error {
+  color: #a32626;
+}
+
+.app[data-theme='dark'] .offline-maps-panel,
+.app[data-theme='dark'] .offline-map-selection-controls {
+  background: var(--dark-surface);
+  border-color: var(--dark-border);
+  color: white;
+}
+
+.app[data-theme='dark'] .offline-maps-error,
+.app[data-theme='dark'] .file-import-modal .offline-maps-error {
+  color: #ffb4ab;
+}
+
 .drawing-route-spinner {
   width: 26px;
   height: 26px;

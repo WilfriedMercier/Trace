@@ -179,3 +179,23 @@ no account and no magic links. `VITE_API_BASE` is the server URL used for
 `/api/...` calls; sign-in and the saved library additionally require the server
 to allow cross-origin credentialed requests from the app, which is not
 implemented yet.
+
+On Android, the menu's **Cartes hors ligne** panel can download, rename and delete
+regions of the default Plan IGN layer. Pan and zoom beneath the selection
+rectangle; the estimate is approximate, and downloads include zoom levels
+0–14 for new maps. Existing higher-zoom downloads remain available and can be
+resumed at their original zoom limit. Free device space and WebView quota are checked
+before and during download. Downloads are limited to four tile requests per
+second and show their average speed and estimated remaining time. Failed, cancelled, or interrupted downloads
+remain in the panel and can be resumed from their saved tiles.
+The tiles are already losslessly compressed as PNG; storage checks use an
+approximate per-tile estimate of their compressed file size.
+If IGN reports that a tile has no data, the download continues and the panel
+shows the number of unavailable tiles. A lower-resolution saved tile is used
+where possible; otherwise that area is blank.
+The map outlines the merged selected areas of locally saved maps, including the
+whole selected area of a partially downloaded map once it contains tiles.
+Saved tiles are preferred over the network, and at higher zoom levels they are
+enlarged if the network is unavailable. Android may remove WebView storage
+under storage pressure if persistent storage is not granted. Other map layers, elevation data and routing are not
+downloaded and still require their respective online services.

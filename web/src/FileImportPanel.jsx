@@ -331,6 +331,7 @@ export default function FileImportPanel({
         return
       }
       if (event.key !== 'Escape') return
+      if (document.querySelector('.app.is-selecting-offline-map, .offline-maps-progress')) return
       if (isSearchField) {
         event.preventDefault()
         event.stopPropagation()

@@ -16,6 +16,7 @@ import {
 import { calculateRoute, hasRoadLeg } from './routing.js'
 import { isNativeApp } from './apiBase.js'
 import GeolocationControl from './GeolocationControl.js'
+import { getOfflineMapCoverage, OFFLINE_MAX_ZOOM, OFFLINE_TILE_URL, registerOfflineMapProtocol } from './offlineMaps.js'
 
 const FRANCE_CENTER = [2.453485, 46.603354]
 const FRANCE_ZOOM = 6
@@ -46,6 +47,8 @@ const DRAWING_ROUTE_DEBOUNCE_MS = 600
 const DRAWING_ROUTE_TIMEOUT_MS = 20000
 const DIRECTION_ARROW_IMAGE_ID = 'track-direction-arrow'
 const GR_HIGHLIGHT_LAYER_ID = 'grRoutes-highlight'
+const OFFLINE_COVERAGE_SOURCE_ID = 'offline-map-coverage'
+const OFFLINE_COVERAGE_LAYER_ID = 'offline-map-coverage-outline'
 
 function getTrackEndpoints(track) {
   const features = track?.geojson.features ?? []
@@ -445,6 +448,9 @@ function buildStyle() {
   const overlayEntries = Object.entries(overlayLayers)
   const entries = [...baseEntries, ...overlayEntries]
   const sources = Object.fromEntries(entries.map(([key, layer]) => [key, layer.source]))
+  if (isNativeApp) {
+    sources.plan = { ...sources.plan, tiles: [OFFLINE_TILE_URL] }
+  }
   sources[TERRAIN_SOURCE_ID] = terrainSource
   
   return {
@@ -544,8 +550,14 @@ export default function Map({
   onDrawingError,
   onDrawingRouteChange,
   onRouteLoadingChange,
+  selectingOfflineMap,
+  offlineSelectionControlsHeight,
+  onOfflineBoundsChange,
+  offlineMapsVersion,
+  offlineMapTarget,
 }) {
   const containerRef = useRef(null)
+  const offlineSelectionRef = useRef(null)
   const mapRef = useRef(null)
   const onViewChangeRef = useRef(onViewChange)
   onViewChangeRef.current = onViewChange
@@ -863,6 +875,7 @@ export default function Map({
   useEffect(() => {
     styleLoadedRef.current = false
     setWorkerUrl(MapLibreWorker)
+    if (isNativeApp) registerOfflineMapProtocol()
 
     const map = new MapLibreMap({
       container: containerRef.current,
@@ -940,6 +953,19 @@ export default function Map({
       )
       if (!activeOverlaysRef.current.includes('grRoutes')) {
         map.setFilter(GR_HIGHLIGHT_LAYER_ID, ['==', ['get', 'id'], -1])
+      }
+      if (isNativeApp) {
+        map.addSource(OFFLINE_COVERAGE_SOURCE_ID, {
+          type: 'geojson',
+          data: { type: 'FeatureCollection', features: [] },
+        })
+        map.addLayer({
+          id: OFFLINE_COVERAGE_LAYER_ID,
+          type: 'line',
+          source: OFFLINE_COVERAGE_SOURCE_ID,
+          paint: { 'line-color': '#0b57d0', 'line-width': 3 },
+          layout: { 'line-join': 'round' },
+        })
       }
       map.addSource(TRACK_SOURCE_ID, {
         type: 'geojson',
@@ -1227,6 +1253,55 @@ export default function Map({
     handleDrawingPointMouseUp,
     handleZoom,
   ])
+
+  useEffect(() => {
+    const map = mapRef.current
+    const frame = offlineSelectionRef.current
+    if (!map || !frame || !selectingOfflineMap) return
+    const updateBounds = () => {
+      const mapRect = map.getContainer().getBoundingClientRect()
+      const rect = frame.getBoundingClientRect()
+      const corners = [
+        [rect.left - mapRect.left, rect.top - mapRect.top],
+        [rect.right - mapRect.left, rect.top - mapRect.top],
+        [rect.left - mapRect.left, rect.bottom - mapRect.top],
+        [rect.right - mapRect.left, rect.bottom - mapRect.top],
+      ].map((point) => map.unproject(point))
+      onOfflineBoundsChange({
+        west: Math.min(...corners.map((corner) => corner.lng)),
+        east: Math.max(...corners.map((corner) => corner.lng)),
+        south: Math.min(...corners.map((corner) => corner.lat)),
+        north: Math.max(...corners.map((corner) => corner.lat)),
+      })
+    }
+    map.on('move', updateBounds)
+    map.on('resize', updateBounds)
+    const observer = new ResizeObserver(updateBounds)
+    observer.observe(frame)
+    updateBounds()
+    return () => {
+      observer.disconnect()
+      map.off('move', updateBounds)
+      map.off('resize', updateBounds)
+    }
+  }, [selectingOfflineMap, onOfflineBoundsChange, isMapReady])
+
+  useEffect(() => {
+    if (!isNativeApp || !isMapReady || !offlineMapsVersion) return
+    mapRef.current?.getSource('plan')?.setTiles([OFFLINE_TILE_URL])
+  }, [offlineMapsVersion, isMapReady])
+
+  useEffect(() => {
+    if (!isNativeApp || !isMapReady) return
+    let active = true
+    getOfflineMapCoverage().then(
+      (coverage) => {
+        if (active) mapRef.current?.getSource(OFFLINE_COVERAGE_SOURCE_ID)?.setData(coverage)
+      },
+      (error) => console.error('Impossible de charger les contours des cartes hors ligne.', error),
+    )
+    return () => { active = false }
+  }, [offlineMapsVersion, isMapReady])
 
   useEffect(() => {
     const map = mapRef.current
@@ -1548,11 +1623,28 @@ export default function Map({
     })
   }, [searchTarget])
 
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !offlineMapTarget) return
+    const { west, east, south, north } = offlineMapTarget
+    map.fitBounds([[west, south], [east, north]], { padding: 48, maxZoom: OFFLINE_MAX_ZOOM })
+  }, [offlineMapTarget])
+
   return (
-    <div
-      ref={containerRef}
-      className="map"
-      aria-label="Carte interactive de la France"
-    />
+    <>
+      <div
+        ref={containerRef}
+        className="map"
+        aria-label="Carte interactive de la France"
+      />
+      {selectingOfflineMap && (
+        <div
+          ref={offlineSelectionRef}
+          className="offline-map-selection-frame"
+          style={{ '--offline-selection-bottom': `${offlineSelectionControlsHeight + 24}px` }}
+          aria-hidden="true"
+        />
+      )}
+    </>
   )
 }

@@ -11,6 +11,8 @@ import AccountMenu from './AccountMenu.jsx'
 import FileImportPanel from './FileImportPanel.jsx'
 import ElevationProfilePanel from './ElevationProfilePanel.jsx'
 import MagicLinkPanel from './MagicLinkPanel.jsx'
+import OfflineMapsPanel from './OfflineMapsPanel.jsx'
+import { listOfflineMaps } from './offlineMaps.js'
 import { createTrackGeoJson, serializeTrackFile } from './trackFiles.js'
 import { combineTracksForElevationProfile } from './elevationProfile.js'
 import { baseLayers, overlayLayers } from './layers.js'
@@ -716,7 +718,14 @@ function getDeviceTheme() {
 export default function App() {
   const [selected, setSelected] = useState('plan')
   const [activeOverlays, setActiveOverlays] = useState([])
-  const unavailableLayers = useUnavailableLayers()
+  const serviceUnavailableLayers = useUnavailableLayers()
+  const [hasOfflineMaps, setHasOfflineMaps] = useState(isNativeApp ? null : false)
+  const unavailableLayers = useMemo(() => {
+    if (!isNativeApp || !hasOfflineMaps) return serviceUnavailableLayers
+    const available = new Set(serviceUnavailableLayers)
+    available.delete('plan')
+    return available
+  }, [serviceUnavailableLayers, hasOfflineMaps])
   const [theme, setTheme] = useState(getDeviceTheme)
   const hasChosenThemeRef = useRef(false)
   const [is3dEnabled, setIs3dEnabled] = useState(false)
@@ -730,6 +739,33 @@ export default function App() {
   const [libraryFolders, setLibraryFolders] = useState({ version: 0, folders: [], folderByFileId: {} })
   const [magicLinks, setMagicLinks] = useState([])
   const [isMagicPanelOpen, setIsMagicPanelOpen] = useState(false)
+  const [isOfflineMapsOpen, setIsOfflineMapsOpen] = useState(false)
+  const [selectingOfflineMap, setSelectingOfflineMap] = useState(false)
+  const [offlineSelectionControlsHeight, setOfflineSelectionControlsHeight] = useState(0)
+  const [offlineBounds, setOfflineBounds] = useState(null)
+  const [offlineMapTarget, setOfflineMapTarget] = useState(null)
+  const [offlineMapsVersion, setOfflineMapsVersion] = useState(0)
+  useEffect(() => {
+    if (!isNativeApp) return
+    let active = true
+    listOfflineMaps().then(
+      (maps) => { if (active) setHasOfflineMaps(maps.some((map) => (map.completedTiles ?? (map.status === 'ready' ? map.tileCount : 0)) > (map.missingTiles ?? 0))) },
+      (error) => {
+        console.error('Impossible de charger les cartes hors ligne.', error)
+        if (active) setHasOfflineMaps(false)
+      },
+    )
+    return () => { active = false }
+  }, [offlineMapsVersion])
+  useEffect(() => {
+    if (!isNativeApp || !hasOfflineMaps) return
+    const showOfflineLayer = () => {
+      if (!navigator.onLine) setSelected('plan')
+    }
+    window.addEventListener('offline', showOfflineLayer)
+    showOfflineLayer()
+    return () => window.removeEventListener('offline', showOfflineLayer)
+  }, [hasOfflineMaps])
   const [hikePanelCloseSignal, setHikePanelCloseSignal] = useState(0)
   const [magicModal, setMagicModal] = useState(null)
   const [magicName, setMagicName] = useState('')
@@ -1150,6 +1186,7 @@ export default function App() {
 
   // Fall back to an available base map and drop unavailable overlays.
   useEffect(() => {
+    if (hasOfflineMaps === null) return
     if (unavailableLayers.has(selected)) {
       const fallback = Object.keys(baseLayers).find(
         (key) => !unavailableLayers.has(key),
@@ -1161,7 +1198,7 @@ export default function App() {
         ? current.filter((key) => !unavailableLayers.has(key))
         : current,
     )
-  }, [unavailableLayers, selected])
+  }, [unavailableLayers, selected, hasOfflineMaps])
 
   // Follow the device theme until the user picks one manually.
   useEffect(() => {
@@ -1513,7 +1550,7 @@ export default function App() {
 
   return (
     <div
-      className={`app${isDrawingPath ? ' is-drawing-path' : ''}${shareToken ? ' is-shared' : ''}`}
+      className={`app${isDrawingPath ? ' is-drawing-path' : ''}${shareToken ? ' is-shared' : ''}${selectingOfflineMap ? ' is-selecting-offline-map' : ''}`}
       data-theme={theme}
     >
       <div className="map-wrapper">
@@ -1542,12 +1579,18 @@ export default function App() {
           onDrawingError={setDrawingError}
           onDrawingRouteChange={updateDrawingRoute}
           onRouteLoadingChange={setIsRouteLoading}
+          selectingOfflineMap={selectingOfflineMap}
+          offlineSelectionControlsHeight={offlineSelectionControlsHeight}
+          onOfflineBoundsChange={setOfflineBounds}
+          offlineMapsVersion={offlineMapsVersion}
+          offlineMapTarget={offlineMapTarget}
         />
         {!shareToken && (
         <AccountMenu
           theme={theme}
           onSessionChange={handleSessionChange}
           onOpenMagicLinks={openMagicPanel}
+          onOpenOfflineMaps={() => setIsOfflineMapsOpen(true)}
           onToggleTheme={() => {
             hasChosenThemeRef.current = true
             setTheme((currentTheme) =>
@@ -1555,6 +1598,28 @@ export default function App() {
             )
           }}
         />
+        )}
+        {isNativeApp && !shareToken && (
+          <OfflineMapsPanel
+            isOpen={isOfflineMapsOpen}
+            selecting={selectingOfflineMap}
+            bounds={offlineBounds}
+            drawingActive={isDrawingPath}
+            onSelectionControlsHeightChange={setOfflineSelectionControlsHeight}
+            onClose={() => setIsOfflineMapsOpen(false)}
+            onSelect={() => {
+              setOfflineBounds(null)
+              setSelected('plan')
+              setSelectingOfflineMap(true)
+            }}
+            onCancelSelection={() => setSelectingOfflineMap(false)}
+            onMapsChanged={() => setOfflineMapsVersion((version) => version + 1)}
+            onCenter={(bounds) => {
+              setSelected('plan')
+              setOfflineMapTarget({ ...bounds })
+              setIsOfflineMapsOpen(false)
+            }}
+          />
         )}
         <LayerSwitcher
           current={selected}

@@ -6,6 +6,7 @@ export default function AccountMenu({
   onToggleTheme,
   onSessionChange,
   onOpenMagicLinks,
+  onOpenOfflineMaps,
 }) {
   const menuRef = useRef(null)
   const dialogRef = useRef(null)
@@ -268,6 +269,22 @@ export default function AccountMenu({
               >
                 <path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1" />
                 <path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1" />
+              </svg>
+            </button>
+          )}
+          {isNativeApp && (
+            <button
+              type="button"
+              className="account-menu-icon-button"
+              aria-label="Cartes hors ligne"
+              title="Cartes hors ligne"
+              onClick={() => {
+                setIsOpen(false)
+                onOpenOfflineMaps?.()
+              }}
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15m6-12v15" />
               </svg>
             </button>
           )}
