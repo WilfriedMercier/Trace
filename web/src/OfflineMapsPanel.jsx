@@ -8,6 +8,7 @@ import {
   renameOfflineMap,
   resumeOfflineMap,
 } from './offlineMaps.js'
+import PanelResizeHandle from './PanelResizeHandle.jsx'
 
 function formatBytes(bytes) {
   if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} Go`
@@ -55,6 +56,7 @@ export default function OfflineMapsPanel({
   const [renameValue, setRenameValue] = useState('')
   const [isSaving, setIsSaving] = useState(false)
   const [progress, setProgress] = useState(null)
+  const [panelWidth, setPanelWidth] = useState(null)
   const controllerRef = useRef(null)
   const selectionControlsRef = useRef(null)
   const deleteDialogRef = useRef(null)
@@ -206,62 +208,75 @@ export default function OfflineMapsPanel({
   return (
     <>
       {isOpen && !selecting && !progress && (
-        <aside className="offline-maps-panel" aria-label="Cartes hors ligne">
-          <div className="offline-maps-heading">
-            <h2>Cartes hors ligne</h2>
-            <button type="button" className="account-login-close" onClick={onClose} aria-label="Fermer">
-              <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="m6 6 12 12M18 6 6 18" /></svg>
-            </button>
-          </div>
-          <button type="button" className="file-import-modal-submit" disabled={drawingActive} onClick={() => {
-            setError('')
-            onSelect()
-          }}>Télécharger une carte</button>
-          {drawingActive && <p>Terminez le tracé en cours avant de sélectionner une carte.</p>}
-          {maps.length === 0 && <p>Aucune carte téléchargée.</p>}
-          <ul className="offline-maps-list">
-            {maps.map((map) => (
-              <li key={map.id}>
-                <button type="button" className="offline-maps-name" onClick={() => onCenter(map.bounds)}>
-                  <span className="offline-maps-title">{getMapName(map)}</span>
-                  {map.status !== 'ready' && (
-                    <small className="offline-maps-incomplete">
-                      <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 7v5m0 4h.01" /></svg>
-                      Téléchargement incomplet
-                    </small>
-                  )}
-                  <small>{formatBytes(map.bytes)} · {map.status === 'ready' ? map.tileCount : `${map.completedTiles} / ${map.tileCount}`} tuiles</small>
-                  {map.missingTiles > 0 && (
-                    <small className="offline-maps-incomplete">
-                      <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 7v5m0 4h.01" /></svg>
-                      {map.missingTiles} {map.missingTiles === 1 ? 'tuile indisponible' : 'tuiles indisponibles'}
-                    </small>
-                  )}
-                </button>
-                <div className="offline-maps-actions">
-                  {map.status !== 'ready' && (
-                    <button type="button" className="file-import-detail-action" disabled={drawingActive} aria-label={`Reprendre ${getMapName(map)}`} title={`Reprendre ${getMapName(map)}`} onClick={() => startDownload(map)}>
-                      <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v12m-4-4 4 4 4-4M5 18v2h14v-2" /></svg>
+        <aside
+          className="offline-maps-panel"
+          aria-label="Cartes hors ligne"
+          style={panelWidth === null ? undefined : { '--offline-maps-panel-width': `${panelWidth}px` }}
+        >
+          <PanelResizeHandle
+            axis="horizontal"
+            label="Redimensionner le panneau des cartes hors ligne"
+            minSize={280}
+            maxSize={640}
+            onResize={setPanelWidth}
+          />
+          <div className="offline-maps-content">
+            <div className="offline-maps-heading">
+              <h2>Cartes hors ligne</h2>
+              <button type="button" className="account-login-close" onClick={onClose} aria-label="Fermer">
+                <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="m6 6 12 12M18 6 6 18" /></svg>
+              </button>
+            </div>
+            <button type="button" className="file-import-modal-submit" disabled={drawingActive} onClick={() => {
+              setError('')
+              onSelect()
+            }}>Télécharger une carte</button>
+            {drawingActive && <p>Terminez le tracé en cours avant de sélectionner une carte.</p>}
+            {maps.length === 0 && <p>Aucune carte téléchargée.</p>}
+            <ul className="offline-maps-list">
+              {maps.map((map) => (
+                <li key={map.id}>
+                  <button type="button" className="offline-maps-name" onClick={() => onCenter(map.bounds)}>
+                    <span className="offline-maps-title">{getMapName(map)}</span>
+                    {map.status !== 'ready' && (
+                      <small className="offline-maps-incomplete">
+                        <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 7v5m0 4h.01" /></svg>
+                        Téléchargement incomplet
+                      </small>
+                    )}
+                    <small>{formatBytes(map.bytes)} · {map.status === 'ready' ? map.tileCount : `${map.completedTiles} / ${map.tileCount}`} tuiles</small>
+                    {map.missingTiles > 0 && (
+                      <small className="offline-maps-incomplete">
+                        <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 7v5m0 4h.01" /></svg>
+                        {map.missingTiles} {map.missingTiles === 1 ? 'tuile indisponible' : 'tuiles indisponibles'}
+                      </small>
+                    )}
+                  </button>
+                  <div className="offline-maps-actions">
+                    {map.status !== 'ready' && (
+                      <button type="button" className="file-import-detail-action" disabled={drawingActive} aria-label={`Reprendre ${getMapName(map)}`} title={`Reprendre ${getMapName(map)}`} onClick={() => startDownload(map)}>
+                        <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v12m-4-4 4 4 4-4M5 18v2h14v-2" /></svg>
+                      </button>
+                    )}
+                    <button type="button" className="file-import-detail-action" aria-label={`Renommer ${getMapName(map)}`} title={`Renommer ${getMapName(map)}`} onClick={() => {
+                      setError('')
+                      setRenameValue(getMapName(map))
+                      setRenaming(map)
+                    }}>
+                      <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m15 5 4 4M4 20l4.3-.9L19 8.4 15.6 5 4.9 15.7 4 20Z" /></svg>
                     </button>
-                  )}
-                  <button type="button" className="file-import-detail-action" aria-label={`Renommer ${getMapName(map)}`} title={`Renommer ${getMapName(map)}`} onClick={() => {
-                    setError('')
-                    setRenameValue(getMapName(map))
-                    setRenaming(map)
-                  }}>
-                    <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m15 5 4 4M4 20l4.3-.9L19 8.4 15.6 5 4.9 15.7 4 20Z" /></svg>
-                  </button>
-                  <button type="button" className="file-import-detail-action file-import-delete" aria-label={`Supprimer ${getMapName(map)}`} title={`Supprimer ${getMapName(map)}`} onClick={() => {
-                    setError('')
-                    setDeleting(map)
-                  }}>
-                    <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7h16M10 11v6m4-6v6M5 7l1 14h12l1-14M9 7V4h6v3" /></svg>
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-          {error && !deleting && !renaming && <p className="offline-maps-error" role="alert">{error}</p>}
+                    <button type="button" className="file-import-detail-action file-import-delete" aria-label={`Supprimer ${getMapName(map)}`} title={`Supprimer ${getMapName(map)}`} onClick={() => {
+                      setError('')
+                      setDeleting(map)
+                    }}>
+                      <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7h16M10 11v6m4-6v6M5 7l1 14h12l1-14M9 7V4h6v3" /></svg>
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            {error && !deleting && !renaming && <p className="offline-maps-error" role="alert">{error}</p>}
+          </div>
         </aside>
       )}
       {selecting && !progress && (

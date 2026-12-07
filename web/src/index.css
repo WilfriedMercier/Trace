@@ -92,14 +92,16 @@ body {
 }
 
 .offline-maps-panel {
+  --horizontal-resize-min-left: 30px;
   position: absolute;
   z-index: 1400;
   top: 10px;
   bottom: 10px;
   right: 10px;
-  width: min(340px, calc(100vw - 40px));
+  width: min(var(--offline-maps-panel-width, 340px), calc(100% - 40px));
+  min-width: min(280px, calc(100% - 40px));
   box-sizing: border-box;
-  overflow: auto;
+  overflow: hidden;
   padding: 18px;
   border: 1px solid #d5dbe5;
   border-radius: 12px;
@@ -125,7 +127,12 @@ body {
   cursor: pointer;
 }
 
-.offline-maps-panel > .file-import-modal-submit {
+.offline-maps-content {
+  height: 100%;
+  overflow: auto;
+}
+
+.offline-maps-content > .file-import-modal-submit {
   margin-top: 16px;
 }
 
@@ -1383,6 +1390,23 @@ body {
   align-items: center;
   justify-content: center;
   cursor: ew-resize;
+}
+
+@media (max-width: 599px) {
+  .app.is-native .file-import-panel,
+  .app.is-native .offline-maps-panel {
+    width: 100%;
+  }
+
+  .app.is-native .offline-maps-panel {
+    inset: 0;
+    border-radius: 0;
+  }
+
+  .app.is-native .file-import-panel .panel-resize-handle-horizontal,
+  .app.is-native .offline-maps-panel .panel-resize-handle-horizontal {
+    display: none;
+  }
 }
 
 .panel-resize-handle-vertical {

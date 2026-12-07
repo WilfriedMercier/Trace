@@ -1850,7 +1850,7 @@ export default function App() {
 
   return (
     <div
-      className={`app${isDrawingPath ? ' is-drawing-path' : ''}${shareToken ? ' is-shared' : ''}${selectingOfflineMap ? ' is-selecting-offline-map' : ''}`}
+      className={`app${isNativeApp ? ' is-native' : ''}${isDrawingPath ? ' is-drawing-path' : ''}${shareToken ? ' is-shared' : ''}${selectingOfflineMap ? ' is-selecting-offline-map' : ''}`}
       data-theme={theme}
     >
       <div className="map-wrapper">

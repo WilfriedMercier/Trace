@@ -305,8 +305,8 @@ export default function ElevationProfilePanel({
       )}
       <header className="elevation-profile-header">
         <div className="elevation-profile-heading">
-          <h2 id="elevation-profile-title">
-            {isDrawingPath ? 'Nouveau parcours' : 'Profil d’altitude'}
+          <h2 id="elevation-profile-title" className={isDrawingPath ? 'sr-only' : undefined}>
+            {isDrawingPath ? 'Tracé de randonnée' : 'Profil d’altitude'}
           </h2>
           {!isDrawingPath && showTrackList && (
             <button
