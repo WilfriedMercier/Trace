@@ -2845,6 +2845,29 @@ body {
   box-shadow: 0 0 0 2px var(--dark-border);
 }
 
+.geolocation-control {
+  position: relative;
+}
+
+.geolocation-message {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  width: min(260px, 75vw);
+  padding: 10px 12px;
+  border-radius: 4px;
+  background: #fff;
+  color: #a32626;
+  box-shadow: 0 0 0 2px rgb(0 0 0 / 10%);
+  font-size: 13px;
+}
+
+.app[data-theme='dark'] .geolocation-message {
+  background: var(--dark-surface);
+  color: #ffb4ab;
+  box-shadow: 0 0 0 2px var(--dark-border);
+}
+
 .app[data-theme='dark'] .maplibregl-ctrl-group button + button {
   border-top-color: var(--dark-border);
 }
@@ -2852,6 +2875,10 @@ body {
 .app[data-theme='dark'] .maplibregl-ctrl-icon,
 .app[data-theme='dark'] .maplibregl-ctrl-attrib-button {
   filter: invert(1);
+}
+
+.app[data-theme='dark'] .maplibregl-ctrl-geolocate-active .maplibregl-ctrl-icon {
+  filter: none;
 }
 
 .app[data-theme='dark'] .maplibregl-ctrl-attrib.maplibregl-compact {

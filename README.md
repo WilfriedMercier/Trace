@@ -71,6 +71,16 @@ Rotate the map by holding **Shift** while scrolling on a trackpad. With a mouse,
 hold **Ctrl** and drag with the left button (or use the right button and drag).
 Regular scrolling continues to zoom the map.
 
+Use the location button at the bottom right to show your current position and
+its approximate accuracy radius. The first fix centers the map; subsequent
+updates do not prevent manual navigation. Press the button again to stop
+sharing your position with the map. The button spins while awaiting the first
+position. A recent cached or approximate position may appear first while
+high-accuracy tracking continues. On Android, the WebView and device choose the
+available location providers; GPS and network availability depend on device
+settings and permissions. Location access requires permission and, in a browser,
+a secure context (HTTPS or localhost).
+
 ## Authentication
 
 The account menu provides sign-in and sign-out. Accounts are provisioned by an

@@ -15,6 +15,7 @@ import {
 } from './layers.js'
 import { calculateRoute, hasRoadLeg } from './routing.js'
 import { isNativeApp } from './apiBase.js'
+import GeolocationControl from './GeolocationControl.js'
 
 const FRANCE_CENTER = [2.453485, 46.603354]
 const FRANCE_ZOOM = 6
@@ -872,6 +873,7 @@ export default function Map({
       dragRotate: true,
       style: buildStyle(),
     })
+    map.addControl(new GeolocationControl(), 'bottom-right')
     map.addControl(new NavigationControl(), 'bottom-right')
     mapRef.current = map
     map.on('moveend', () => {
