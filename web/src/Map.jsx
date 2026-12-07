@@ -1269,14 +1269,15 @@ export default function Map({
       const corners = [
         [rect.left - mapRect.left, rect.top - mapRect.top],
         [rect.right - mapRect.left, rect.top - mapRect.top],
-        [rect.left - mapRect.left, rect.bottom - mapRect.top],
         [rect.right - mapRect.left, rect.bottom - mapRect.top],
+        [rect.left - mapRect.left, rect.bottom - mapRect.top],
       ].map((point) => map.unproject(point))
       onOfflineBoundsChange({
         west: Math.min(...corners.map((corner) => corner.lng)),
         east: Math.max(...corners.map((corner) => corner.lng)),
         south: Math.min(...corners.map((corner) => corner.lat)),
         north: Math.max(...corners.map((corner) => corner.lat)),
+        polygon: corners.map((corner) => [corner.lng, corner.lat]),
       })
     }
     map.on('move', updateBounds)

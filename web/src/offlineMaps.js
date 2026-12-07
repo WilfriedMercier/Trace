@@ -148,6 +148,58 @@ function tileRange(bounds, z) {
   }
 }
 
+function projectToTileSpace([longitude, latitude], z) {
+  const scale = 2 ** z
+  const radians = Math.max(-MAX_LATITUDE, Math.min(MAX_LATITUDE, latitude)) * Math.PI / 180
+  return [
+    (longitude + 180) / 360 * scale,
+    (1 - Math.asinh(Math.tan(radians)) / Math.PI) / 2 * scale,
+  ]
+}
+
+function isValidPolygon(polygon) {
+  return Array.isArray(polygon) && polygon.length >= 3 && polygon.every((point) =>
+    Array.isArray(point) && point.length === 2 && point.every(Number.isFinite))
+}
+
+// Separating-axis test between the unit tile square at (x, y) and a convex polygon.
+function tileIntersectsPolygon(x, y, points) {
+  const square = [[x, y], [x + 1, y], [x + 1, y + 1], [x, y + 1]]
+  const axes = [[1, 0], [0, 1]]
+  for (let i = 0; i < points.length; i += 1) {
+    const [x1, y1] = points[i]
+    const [x2, y2] = points[(i + 1) % points.length]
+    axes.push([y1 - y2, x2 - x1])
+  }
+  return axes.every(([ax, ay]) => {
+    if (ax === 0 && ay === 0) return true
+    const project = ([px, py]) => px * ax + py * ay
+    const a = square.map(project)
+    const b = points.map(project)
+    return Math.max(...a) > Math.min(...b) && Math.max(...b) > Math.min(...a)
+  })
+}
+
+function polygonTiles(polygon, range) {
+  const points = polygon.map((point) => projectToTileSpace(point, range.z))
+  const tiles = []
+  for (let x = range.minX; x <= range.maxX; x += 1) {
+    for (let y = range.minY; y <= range.maxY; y += 1) {
+      if (tileIntersectsPolygon(x, y, points)) tiles.push([x, y])
+    }
+  }
+  return tiles
+}
+
+export function getRangeTiles(plan, range) {
+  if (plan.tilesByZoom) return plan.tilesByZoom[range.z]
+  const tiles = []
+  for (let x = range.minX; x <= range.maxX; x += 1) {
+    for (let y = range.minY; y <= range.maxY; y += 1) tiles.push([x, y])
+  }
+  return tiles
+}
+
 export function getTilePlan(bounds, maxZoom = OFFLINE_MAX_ZOOM) {
   if (
     !bounds ||
@@ -155,17 +207,26 @@ export function getTilePlan(bounds, maxZoom = OFFLINE_MAX_ZOOM) {
     bounds.west < -180 || bounds.east > 180 ||
     bounds.west >= bounds.east || bounds.south >= bounds.north ||
     bounds.south < -MAX_LATITUDE || bounds.north > MAX_LATITUDE ||
+    (bounds.polygon !== undefined && !isValidPolygon(bounds.polygon)) ||
     !Number.isInteger(maxZoom) || maxZoom < 0 || maxZoom > PREVIOUS_OFFLINE_MAX_ZOOM
   ) throw new Error('La zone sélectionnée dépasse les limites de la carte.')
 
   const ranges = []
+  const tilesByZoom = bounds.polygon ? [] : null
   let count = 0
   for (let z = 0; z <= maxZoom; z += 1) {
-    const range = tileRange(bounds, z)
-    count += (range.maxX - range.minX + 1) * (range.maxY - range.minY + 1)
-    ranges.push({ z, ...range })
+    const range = { z, ...tileRange(bounds, z) }
+    if (tilesByZoom) {
+      tilesByZoom.push(polygonTiles(bounds.polygon, range))
+      count += tilesByZoom[z].length
+    } else {
+      count += (range.maxX - range.minX + 1) * (range.maxY - range.minY + 1)
+    }
+    ranges.push(range)
   }
-  return { ranges, count, estimatedBytes: count * ESTIMATED_TILE_BYTES }
+  const plan = { ranges, count, estimatedBytes: count * ESTIMATED_TILE_BYTES }
+  if (tilesByZoom) plan.tilesByZoom = tilesByZoom
+  return plan
 }
 
 export function estimateRemainingSeconds(completed, total, firstCompleted, elapsedSeconds) {
@@ -180,16 +241,32 @@ export async function getOfflineMapCoverage() {
   const polygons = maps
     .filter((map) => (map.completedTiles ?? (map.status === 'ready' ? map.tileCount : 0)) > (map.missingTiles ?? 0))
     .map(({ bounds }) => {
-      const { minX, maxX, minY, maxY } = tileRange(bounds, OFFLINE_MAX_ZOOM)
       const scale = 2 ** OFFLINE_MAX_ZOOM
       const longitude = (x) => x / scale * 360 - 180
       const latitude = (y) => Math.atan(Math.sinh(Math.PI * (1 - 2 * y / scale))) * 180 / Math.PI
-      const west = longitude(minX)
-      const east = longitude(maxX + 1)
-      const north = latitude(minY)
-      const south = latitude(maxY + 1)
-      return [[[west, south], [east, south], [east, north], [west, north], [west, south]]]
+      const plan = getTilePlan(bounds, OFFLINE_MAX_ZOOM)
+      const columns = new Map()
+      for (const [x, y] of getRangeTiles(plan, plan.ranges[OFFLINE_MAX_ZOOM])) {
+        if (!columns.has(x)) columns.set(x, [])
+        columns.get(x).push(y)
+      }
+      // One rectangle per vertical run of tiles keeps the union cheap.
+      const rectangles = []
+      for (const [x, ys] of columns) {
+        let start = ys[0]
+        for (let i = 0; i < ys.length; i += 1) {
+          if (ys[i + 1] === ys[i] + 1) continue
+          const west = longitude(x)
+          const east = longitude(x + 1)
+          const north = latitude(start)
+          const south = latitude(ys[i] + 1)
+          rectangles.push([[[west, south], [east, south], [east, north], [west, north], [west, south]]])
+          start = ys[i + 1]
+        }
+      }
+      return rectangles
     })
+    .flat()
   if (polygons.length === 0) return { type: 'FeatureCollection', features: [] }
   const { default: polygonClipping } = await import('polygon-clipping')
   const coordinates = polygonClipping.union(...polygons)
@@ -298,44 +375,42 @@ async function runDownload(region, signal, onProgress) {
     let position = 0
     let lastStarted = 0
     for (const range of plan.ranges) {
-      for (let x = range.minX; x <= range.maxX; x += 1) {
-        for (let y = range.minY; y <= range.maxY; y += 1) {
-          position += 1
-          if (position <= region.completedTiles) continue
-          await wait(Math.max(0, lastStarted + DOWNLOAD_INTERVAL_MS - Date.now()), signal)
-          if (region.completedTiles > 0 && region.completedTiles % 50 === 0) {
-            await checkStorage((plan.count - region.completedTiles) * ESTIMATED_TILE_BYTES)
-          }
-          lastStarted = Date.now()
-          const response = await fetch(tileUrl(range.z, x, y), { signal })
-          const unavailable = !response.ok && await isUnavailableTile(response)
-          if (!response.ok && !unavailable) throw new Error(`Le service de cartes a répondu ${response.status}.`)
-          const blob = unavailable ? null : await response.blob()
-          if (blob && (blob.type !== 'image/png' || blob.size === 0)) {
-            throw new Error('Le service de cartes a renvoyé une tuile invalide.')
-          }
-          await transaction(['regions', 'tiles'], 'readwrite', async (tx) => {
-            const store = tx.objectStore('regions')
-            const current = await requestResult(store.get(region.id))
-            if (!current) throw new Error('La carte a été supprimée.')
-            if (current.status === 'ready' || current.completedTiles !== region.completedTiles) {
-              throw new Error('Le téléchargement de cette carte a été modifié ailleurs.')
-            }
-            region = {
-              ...current,
-              persistent: region.persistent,
-              bytes: current.bytes + (blob?.size ?? 0),
-              completedTiles: current.completedTiles + 1,
-              missingTiles: (current.missingTiles ?? 0) + (unavailable ? 1 : 0),
-            }
-            tx.objectStore('tiles').put({
-              regionId: region.id, z: range.z, x, y,
-              ...(unavailable ? { missing: true } : { blob }),
-            })
-            store.put(region)
-          })
-          onProgress({ completed: region.completedTiles, total: plan.count, bytes: region.bytes })
+      for (const [x, y] of getRangeTiles(plan, range)) {
+        position += 1
+        if (position <= region.completedTiles) continue
+        await wait(Math.max(0, lastStarted + DOWNLOAD_INTERVAL_MS - Date.now()), signal)
+        if (region.completedTiles > 0 && region.completedTiles % 50 === 0) {
+          await checkStorage((plan.count - region.completedTiles) * ESTIMATED_TILE_BYTES)
         }
+        lastStarted = Date.now()
+        const response = await fetch(tileUrl(range.z, x, y), { signal })
+        const unavailable = !response.ok && await isUnavailableTile(response)
+        if (!response.ok && !unavailable) throw new Error(`Le service de cartes a répondu ${response.status}.`)
+        const blob = unavailable ? null : await response.blob()
+        if (blob && (blob.type !== 'image/png' || blob.size === 0)) {
+          throw new Error('Le service de cartes a renvoyé une tuile invalide.')
+        }
+        await transaction(['regions', 'tiles'], 'readwrite', async (tx) => {
+          const store = tx.objectStore('regions')
+          const current = await requestResult(store.get(region.id))
+          if (!current) throw new Error('La carte a été supprimée.')
+          if (current.status === 'ready' || current.completedTiles !== region.completedTiles) {
+            throw new Error('Le téléchargement de cette carte a été modifié ailleurs.')
+          }
+          region = {
+            ...current,
+            persistent: region.persistent,
+            bytes: current.bytes + (blob?.size ?? 0),
+            completedTiles: current.completedTiles + 1,
+            missingTiles: (current.missingTiles ?? 0) + (unavailable ? 1 : 0),
+          }
+          tx.objectStore('tiles').put({
+            regionId: region.id, z: range.z, x, y,
+            ...(unavailable ? { missing: true } : { blob }),
+          })
+          store.put(region)
+        })
+        onProgress({ completed: region.completedTiles, total: plan.count, bytes: region.bytes })
       }
     }
     if (signal.aborted) throw signal.reason

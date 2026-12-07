@@ -8,6 +8,7 @@ import {
   estimateRemainingSeconds,
   ESTIMATED_TILE_BYTES,
   getOfflineMapCoverage,
+  getRangeTiles,
   getTilePlan,
   listOfflineMaps,
   OFFLINE_MAX_ZOOM,
@@ -27,6 +28,22 @@ test('plans every zoom level for the selected region and estimates its size', ()
   assert.equal(plan.count, 15)
   assert.equal(plan.estimatedBytes, plan.count * ESTIMATED_TILE_BYTES)
   assert.deepEqual(plan.ranges[0], { z: 0, minX: 0, maxX: 0, minY: 0, maxY: 0 })
+})
+
+test('a diagonal selection only plans the tiles it intersects', () => {
+  const box = { west: 2, east: 2.4, south: 48, north: 48.3 }
+  const diagonal = {
+    ...box,
+    polygon: [[2.2, 48.3], [2.4, 48.15], [2.2, 48], [2, 48.15]],
+  }
+  const full = getTilePlan(box)
+  const plan = getTilePlan(diagonal)
+  assert.ok(plan.count < full.count * 0.8)
+  const tiles = getRangeTiles(plan, plan.ranges[OFFLINE_MAX_ZOOM])
+  const { minX, maxX, minY, maxY } = plan.ranges[OFFLINE_MAX_ZOOM]
+  assert.ok(!tiles.some(([x, y]) => x === minX && y === minY))
+  assert.ok(!tiles.some(([x, y]) => x === maxX && y === maxY))
+  assert.ok(tiles.length > 0)
 })
 
 test('larger regions produce more tiles', () => {
