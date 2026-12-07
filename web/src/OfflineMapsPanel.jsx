@@ -9,6 +9,7 @@ import {
   resumeOfflineMap,
 } from './offlineMaps.js'
 import PanelResizeHandle from './PanelResizeHandle.jsx'
+import { SortIcon } from './FileImportPanel.jsx'
 
 function formatBytes(bytes) {
   if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} Go`
@@ -57,6 +58,8 @@ export default function OfflineMapsPanel({
   const [isSaving, setIsSaving] = useState(false)
   const [progress, setProgress] = useState(null)
   const [panelWidth, setPanelWidth] = useState(null)
+  const [query, setQuery] = useState('')
+  const [sortDirection, setSortDirection] = useState(null)
   const controllerRef = useRef(null)
   const selectionControlsRef = useRef(null)
   const deleteDialogRef = useRef(null)
@@ -205,6 +208,16 @@ export default function OfflineMapsPanel({
     }
   }
 
+  const normalizedQuery = query.trim().toLocaleLowerCase('fr-FR')
+  const visibleMaps = maps
+    .filter((map) => getMapName(map).toLocaleLowerCase('fr-FR').includes(normalizedQuery))
+    .sort((a, b) => {
+      if (!sortDirection) return 0
+      const comparison = getMapName(a).localeCompare(getMapName(b), 'fr', { numeric: true, sensitivity: 'base' })
+      return sortDirection === 'asc' ? comparison : -comparison
+    })
+  const sortLabel = sortDirection === 'asc' ? 'A → Z' : sortDirection === 'desc' ? 'Z → A' : 'Sans tri'
+
   return (
     <>
       {isOpen && !selecting && !progress && (
@@ -228,9 +241,29 @@ export default function OfflineMapsPanel({
               </button>
             </div>
             {drawingActive && <p>Terminez le tracé en cours avant de sélectionner une carte.</p>}
+            {maps.length > 0 && (
+              <div className="file-import-folder-controls offline-maps-controls">
+                <label className="file-import-folder-search">
+                  <span className="sr-only">Rechercher une carte</span>
+                  <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><circle cx="10.8" cy="10.8" r="6.8" /><path d="m16 16 4.5 4.5" /></svg>
+                  <input type="search" value={query} placeholder="Rechercher une carte" onChange={(event) => setQuery(event.target.value)} />
+                </label>
+                <button
+                  type="button"
+                  className={`file-import-folder-sort${sortDirection ? ' is-active' : ''}`}
+                  aria-label={`Trier les cartes : ${sortLabel}`}
+                  aria-pressed={sortDirection !== null}
+                  title={`Trier les cartes : ${sortLabel}`}
+                  onClick={() => setSortDirection((direction) => (direction === null ? 'asc' : direction === 'asc' ? 'desc' : null))}
+                >
+                  <SortIcon direction={sortDirection} />
+                </button>
+              </div>
+            )}
             {maps.length === 0 && <p>Aucune carte téléchargée.</p>}
+            {maps.length > 0 && visibleMaps.length === 0 && <p className="file-import-folder-no-results offline-maps-no-results">Aucune carte trouvée.</p>}
             <ul className="offline-maps-list">
-              {maps.map((map) => (
+              {visibleMaps.map((map) => (
                 <li key={map.id}>
                   <button type="button" className="offline-maps-name" onClick={() => onCenter(map.bounds)}>
                     <span className="offline-maps-title">{getMapName(map)}</span>

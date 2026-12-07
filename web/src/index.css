@@ -141,6 +141,23 @@ body {
   justify-content: center;
 }
 
+.file-import-folder-controls.offline-maps-controls {
+  margin: 12px 0 0;
+}
+
+.file-import-folder-controls.offline-maps-controls:has(.file-import-folder-search:focus-within)
+  > button {
+  width: 36px;
+  flex-basis: 36px;
+  margin-left: 0;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.file-import-folder-no-results.offline-maps-no-results {
+  margin: 8px 0 0;
+}
+
 .offline-maps-list {
   margin: 0 0 16px;
   padding: 0;

@@ -125,7 +125,7 @@ function sortFileNames(fileNames, direction, getFileDisplayName) {
   })
 }
 
-function SortIcon({ direction }) {
+export function SortIcon({ direction }) {
   return (
     <svg
       aria-hidden="true"
