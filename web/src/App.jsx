@@ -1896,7 +1896,6 @@ export default function App() {
           theme={theme}
           onSessionChange={handleSessionChange}
           onOpenMagicLinks={openMagicPanel}
-          onOpenOfflineMaps={() => setIsOfflineMapsOpen(true)}
           onToggleTheme={() => {
             hasChosenThemeRef.current = true
             setTheme((currentTheme) =>
@@ -1926,6 +1925,19 @@ export default function App() {
               setIsOfflineMapsOpen(false)
             }}
           />
+        )}
+        {isNativeApp && !shareToken && (
+          <button
+            type="button"
+            className="offline-maps-trigger"
+            aria-label="Cartes hors ligne"
+            title="Cartes hors ligne"
+            onClick={() => setIsOfflineMapsOpen(true)}
+          >
+            <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15m6-12v15" />
+            </svg>
+          </button>
         )}
         <LayerSwitcher
           isOpen={isLayerSwitcherOpen}

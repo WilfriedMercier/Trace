@@ -6,7 +6,6 @@ export default function AccountMenu({
   onToggleTheme,
   onSessionChange,
   onOpenMagicLinks,
-  onOpenOfflineMaps,
   isOpen,
   onOpenChange,
 }) {
@@ -159,6 +158,7 @@ export default function AccountMenu({
         onClick={() => onOpenChange(!isOpen)}
       >
         <svg
+          className="account-menu-trigger-icon"
           aria-hidden="true"
           viewBox="0 0 24 24"
           width="22"
@@ -168,7 +168,9 @@ export default function AccountMenu({
           strokeWidth="1.8"
           strokeLinecap="round"
         >
-          <path d="M4 6h16M4 12h16M4 18h16" />
+          <line x1="4" y1="6" x2="20" y2="6" />
+          <line x1="4" y1="12" x2="20" y2="12" />
+          <line x1="4" y1="18" x2="20" y2="18" />
         </svg>
       </button>
       {notice && (
@@ -186,7 +188,7 @@ export default function AccountMenu({
         role="group"
         aria-label="Compte"
         aria-hidden={!isOpen}
-        hidden={!isOpen}
+        inert={isOpen ? undefined : ''}
       >
         {isCheckingSession ? (
           <p className="account-menu-status">Vérification de la session…</p>
@@ -270,22 +272,6 @@ export default function AccountMenu({
               >
                 <path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1" />
                 <path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1" />
-              </svg>
-            </button>
-          )}
-          {isNativeApp && (
-            <button
-              type="button"
-              className="account-menu-icon-button"
-              aria-label="Cartes hors ligne"
-              title="Cartes hors ligne"
-              onClick={() => {
-                onOpenChange(false)
-                onOpenOfflineMaps?.()
-              }}
-            >
-              <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15m6-12v15" />
               </svg>
             </button>
           )}
