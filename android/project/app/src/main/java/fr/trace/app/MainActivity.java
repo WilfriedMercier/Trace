@@ -19,6 +19,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(OfflineMapsPlugin.class);
         registerPlugin(ConnectivityPlugin.class);
         registerPlugin(DeepLinkPlugin.class);
+        registerPlugin(FileExportPlugin.class);
         super.onCreate(savedInstanceState);
         rememberLink(getIntent());
         OnBackPressedCallback backCallback = new OnBackPressedCallback(true) {

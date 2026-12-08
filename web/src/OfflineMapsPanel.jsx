@@ -49,6 +49,7 @@ export default function OfflineMapsPanel({
   onCenter,
   drawingActive,
   onSelectionControlsHeightChange,
+  onDownloadingChange,
 }) {
   const [maps, setMaps] = useState([])
   const [error, setError] = useState('')
@@ -90,6 +91,10 @@ export default function OfflineMapsPanel({
   }, [renaming])
 
   const isDownloading = Boolean(progress)
+  useEffect(() => {
+    onDownloadingChange?.(isDownloading)
+    return () => onDownloadingChange?.(false)
+  }, [isDownloading, onDownloadingChange])
   useEffect(() => {
     if (!isOpen && !selecting && !isDownloading) return
     const handleBack = () => {

@@ -12,6 +12,7 @@ import FileImportPanel from './FileImportPanel.jsx'
 import ElevationProfilePanel from './ElevationProfilePanel.jsx'
 import MagicLinkPanel from './MagicLinkPanel.jsx'
 import { parseShareUrl } from './shareUrl.js'
+import { saveTextFile } from './fileExport.js'
 import OfflineMapsPanel from './OfflineMapsPanel.jsx'
 import SettingsPanel from './SettingsPanel.jsx'
 import SyncDialog from './SyncDialog.jsx'
@@ -886,6 +887,7 @@ export default function App() {
   const [persistTick, setPersistTick] = useState(0)
   const [syncNotice, setSyncNotice] = useState(null)
   const [selectingOfflineMap, setSelectingOfflineMap] = useState(false)
+  const [isDownloadingOfflineMap, setIsDownloadingOfflineMap] = useState(false)
   const [offlineSelectionControlsHeight, setOfflineSelectionControlsHeight] = useState(0)
   const [offlineBounds, setOfflineBounds] = useState(null)
   const [offlineMapTarget, setOfflineMapTarget] = useState(null)
@@ -1777,27 +1779,24 @@ export default function App() {
     setDrawingModalError('')
   }
 
-  const exportTrack = (fileId) => {
+  const exportTrack = async (fileId) => {
     const track = tracks.find((item) => item.fileId === fileId)
     if (!track) return
     const name =
       track.displayName ||
       track.fileName.replace(/\.(geojson|json|gpx)$/i, '')
-    const url = URL.createObjectURL(
-      new Blob([JSON.stringify(track.geojson)], {
-        type: 'application/geo+json',
-      }),
-    )
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `${getSafeFileStem(name)}.geojson`
-    document.body.append(link)
-    link.click()
-    link.remove()
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    try {
+      await saveTextFile(
+        `${getSafeFileStem(name)}.geojson`,
+        'application/geo+json',
+        JSON.stringify(track.geojson),
+      )
+    } catch (error) {
+      console.error(error)
+    }
   }
 
-  const exportDrawing = (event) => {
+  const exportDrawing = async (event) => {
     event.preventDefault()
     const fileStem = getSafeFileStem(exportFileName)
     const positions = drawingRoute.length > 0 ? drawingRoute : drawingPoints
@@ -1806,8 +1805,6 @@ export default function App() {
       return
     }
 
-    let downloadUrl
-    let downloadLink
     try {
       const contents = serializeTrackFile(fileStem, positions, exportFormat)
       const mimeType =
@@ -1815,20 +1812,11 @@ export default function App() {
           ? 'application/geo+json'
           : 'application/gpx+xml'
       const extension = exportFormat === 'geojson' ? 'geojson' : 'gpx'
-      const blob = new Blob([contents], { type: mimeType })
-      downloadUrl = URL.createObjectURL(blob)
-      downloadLink = document.createElement('a')
-      downloadLink.href = downloadUrl
-      downloadLink.download = `${fileStem}.${extension}`
-      document.body.append(downloadLink)
-      downloadLink.click()
-      downloadLink.remove()
-      window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000)
+      const saved = await saveTextFile(`${fileStem}.${extension}`, mimeType, contents)
+      if (!saved) return
       setDrawingModal(null)
       setDrawingModalError('')
     } catch (error) {
-      downloadLink?.remove()
-      if (downloadUrl) URL.revokeObjectURL(downloadUrl)
       setDrawingModalError(
         error instanceof Error
           ? `Impossible de créer le fichier : ${error.message}`
@@ -2003,7 +1991,7 @@ export default function App() {
 
   return (
     <div
-      className={`app${isNativeApp ? ' is-native' : ''}${isDrawingPath ? ' is-drawing-path' : ''}${shareToken ? ' is-shared' : ''}${selectingOfflineMap ? ' is-selecting-offline-map' : ''}`}
+      className={`app${isNativeApp ? ' is-native' : ''}${isDrawingPath ? ' is-drawing-path' : ''}${shareToken ? ' is-shared' : ''}${selectingOfflineMap ? ' is-selecting-offline-map' : ''}${isDownloadingOfflineMap ? ' is-downloading-offline-map' : ''}`}
       data-theme={theme}
     >
       <div className="map-wrapper">
@@ -2097,6 +2085,7 @@ export default function App() {
             bounds={offlineBounds}
             drawingActive={isDrawingPath}
             onSelectionControlsHeightChange={setOfflineSelectionControlsHeight}
+            onDownloadingChange={setIsDownloadingOfflineMap}
             onClose={() => setIsOfflineMapsOpen(false)}
             onSelect={() => {
               setOfflineBounds(null)

@@ -227,7 +227,19 @@ body {
 .app.is-selecting-offline-map .layer-switcher,
 .app.is-selecting-offline-map .offline-maps-trigger,
 .app.is-selecting-offline-map .drawing-path-trigger,
+.app.is-selecting-offline-map .file-panel-trigger,
 .app.is-selecting-offline-map .file-import-panel {
+  display: none;
+}
+
+.app.is-downloading-offline-map .account-menu,
+.app.is-downloading-offline-map .layer-switcher,
+.app.is-downloading-offline-map .offline-maps-trigger,
+.app.is-downloading-offline-map .drawing-path-trigger,
+.app.is-downloading-offline-map .file-panel-trigger,
+.app.is-downloading-offline-map .file-import-panel,
+.app.is-downloading-offline-map .magic-link-panel,
+.app.is-downloading-offline-map .maplibregl-ctrl-bottom-right {
   display: none;
 }
 
