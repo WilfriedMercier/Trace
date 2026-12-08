@@ -1,5 +1,6 @@
 package fr.trace.app;
 
+import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
 import androidx.activity.EdgeToEdge;
@@ -7,6 +8,7 @@ import androidx.activity.OnBackPressedCallback;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.JSObject;
 
 public class MainActivity extends BridgeActivity {
     private boolean keyboardVisible;
@@ -16,7 +18,9 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(OfflineMapsPlugin.class);
         registerPlugin(ConnectivityPlugin.class);
+        registerPlugin(DeepLinkPlugin.class);
         super.onCreate(savedInstanceState);
+        rememberLink(getIntent());
         OnBackPressedCallback backCallback = new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
@@ -37,6 +41,26 @@ public class MainActivity extends BridgeActivity {
             }
             keyboardVisible = visible;
         });
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        String url = rememberLink(intent);
+        if (url != null && bridge != null) {
+            JSObject data = new JSObject();
+            data.put("url", url);
+            bridge.triggerWindowJSEvent("trace-deep-link", data.toString());
+            DeepLinkPlugin.pendingUrl = null;
+        }
+    }
+
+    private String rememberLink(Intent intent) {
+        if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction()) || intent.getData() == null) {
+            return null;
+        }
+        DeepLinkPlugin.pendingUrl = intent.getData().toString();
+        return DeepLinkPlugin.pendingUrl;
     }
 
     @Override

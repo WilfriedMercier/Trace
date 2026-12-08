@@ -131,12 +131,20 @@ data.
 
 A signed-in user can create a read-only link to one or more hikes from the
 hike panel and manage them from the magic link panel (account menu). The link
-is `/?share=<token>`, where the token is 256 random bits (base64url) stored in
+is `<server>/share/<token>` (the older `/?share=<token>` still works), where the token is 256 random bits (base64url) stored in
 `magic_links(id PK, user_email FK, token UNIQUE, name)`, with
 `magic_link_hikes(link_id FK, hike_id FK, position)` linking hikes. A hike can
 belong to several links; deleting a hike or a link cascades. Opening the link
 needs no login and shows a simplified map with a collapsible, non-closable
-elevation profile (`GET /api/shared/:token`).
+elevation profile (`GET /api/shared/:token`). `GET /api/library/magic-links`
+lists the signed-in user's links.
+
+On Android, links are created, listed and deleted on the server once signed in
+(hikes must be synced first), and opening one shows the same simplified view
+with a back button. The app declares an `http(s)://*/share/` intent filter, so
+links open in the app (`DeepLinkPlugin`); because the server is user-defined
+they cannot be verified, so on Android 12+ enable *Open supported links* for
+Trace in the system app settings.
 
 ## Run
 
@@ -176,11 +184,36 @@ The debug APK is written to
 only rebuilds the web app and syncs it into the native project, and `npm run
 open` opens it in Android Studio. The map, previews, GR routes, file import and
 routing work inside the app. Hikes and folders are stored on the device in
-IndexedDB (`web/src/localLibrary.js`) and reloaded at every launch; the app has
-no account and no magic links. `VITE_API_BASE` is the server URL used for
-`/api/...` calls; sign-in and the saved library additionally require the server
-to allow cross-origin credentialed requests from the app, which is not
-implemented yet.
+IndexedDB (`web/src/localLibrary.js`) and reloaded at every launch; magic links
+need a signed-in account (see Magic links).
+
+Sign-in on Android needs a server you deploy yourself (the Node server in
+`web/server`). The menu's **Paramètres** panel takes its address and tests it
+(`GET /api/health`); sign-in stays disabled until the server answers, and the
+saved server is re-checked at every launch. Requests go through Capacitor's
+native HTTP client (spaced at least 1 s apart), so no CORS or cookie setup is
+needed. The app sends `X-Trace-Client: native`, receives a session token at
+login and authenticates with `Authorization: Bearer`. Cleartext `http://`
+servers are allowed for local testing; use HTTPS in production.
+
+Once signed in, new hikes and non-empty folders are transferred automatically
+in both directions; empty folders are never sent. The **Randonnées** panel shows
+a sync button for the remaining differences. A confirmation
+dialog lists what will be downloaded (hikes and folders only on the server) and
+uploaded (those only on the device), then shows progress and the result.
+Items are matched by id and downloaded folders keep their id locally, so a hike
+added offline to a synced folder is uploaded into that same folder. Nothing is
+deleted or overwritten by a sync.
+The sync button shows download and/or upload arrows when the server has
+new data and/or the device does, and is disabled once everything is synced.
+Hikes or folders whose name or colour differ are listed as separate choices
+(keep the device version or the server version), each asked independently.
+Moving a hike to another folder, or reordering hikes or folders, counts as a
+difference too. The status is
+re-checked after every change in the hike panel and every 30 seconds; empty
+folders alone never make a sync necessary. A successful sync closes the dialog and
+shows a short notice. While signed in, deleting a hike or folder in the app
+also deletes it on the server; while signed out, deletions stay local.
 
 On Android, place search is disabled when the device has no validated internet
 connection or when the geocoding service does not respond promptly. Native

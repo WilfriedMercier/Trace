@@ -1,7 +1,10 @@
 import { useRef, useState } from 'react'
+import { isNativeApp } from './apiBase.js'
+import { getStoredServerUrl } from './serverApi.js'
 
+// The /share/<token> path lets the Android app claim the link on any server.
 export const getMagicLinkUrl = (token) =>
-  `${window.location.origin}/?share=${token}`
+  `${isNativeApp ? getStoredServerUrl() : window.location.origin}/share/${token}`
 
 const icon = (path) => (
   <svg
@@ -27,6 +30,7 @@ export default function MagicLinkPanel({
   onDelete,
   onCenterHike,
   onReorderHikes,
+  onOpenLink,
 }) {
   const [copiedId, setCopiedId] = useState(null)
   const [expandedIds, setExpandedIds] = useState(() => new Set())
@@ -130,16 +134,28 @@ export default function MagicLinkPanel({
                   </>,
                 )}
               </button>
-              <a
-                className="magic-link-action"
-                href={getMagicLinkUrl(link.token)}
-                target="_blank"
-                rel="noreferrer"
-                aria-label={`Ouvrir le lien ${link.name}`}
-                title="Ouvrir dans un nouvel onglet"
-              >
-                {icon(<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />)}
-              </a>
+              {isNativeApp ? (
+                <button
+                  type="button"
+                  className="magic-link-action"
+                  aria-label={`Ouvrir le lien ${link.name}`}
+                  title="Ouvrir dans l’application"
+                  onClick={() => onOpenLink?.(link)}
+                >
+                  {icon(<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />)}
+                </button>
+              ) : (
+                <a
+                  className="magic-link-action"
+                  href={getMagicLinkUrl(link.token)}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label={`Ouvrir le lien ${link.name}`}
+                  title="Ouvrir dans un nouvel onglet"
+                >
+                  {icon(<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />)}
+                </a>
+              )}
               <button
                 type="button"
                 className="magic-link-action is-danger"

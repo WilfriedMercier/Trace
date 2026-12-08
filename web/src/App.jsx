@@ -11,7 +11,12 @@ import AccountMenu from './AccountMenu.jsx'
 import FileImportPanel from './FileImportPanel.jsx'
 import ElevationProfilePanel from './ElevationProfilePanel.jsx'
 import MagicLinkPanel from './MagicLinkPanel.jsx'
+import { parseShareUrl } from './shareUrl.js'
 import OfflineMapsPanel from './OfflineMapsPanel.jsx'
+import SettingsPanel from './SettingsPanel.jsx'
+import SyncDialog from './SyncDialog.jsx'
+import { useServerSettings } from './serverApi.js'
+import { useSyncStatus } from './sync.js'
 import { listOfflineMaps } from './offlineMaps.js'
 import { createTrackGeoJson, serializeTrackFile } from './trackFiles.js'
 import { combineTracksForElevationProfile } from './elevationProfile.js'
@@ -28,6 +33,7 @@ import {
   deleteHikeRecord,
   deleteMagicLinkRecord,
   fetchLibrary,
+  fetchMagicLinks,
   fetchSharedLink,
   renameFolderRecord,
   saveLayoutRecord,
@@ -873,6 +879,12 @@ export default function App() {
   const [magicLinks, setMagicLinks] = useState([])
   const [isMagicPanelOpen, setIsMagicPanelOpen] = useState(false)
   const [isOfflineMapsOpen, setIsOfflineMapsOpen] = useState(false)
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false)
+  const server = useServerSettings()
+  const [account, setAccount] = useState(null)
+  const [isSyncOpen, setIsSyncOpen] = useState(false)
+  const [persistTick, setPersistTick] = useState(0)
+  const [syncNotice, setSyncNotice] = useState(null)
   const [selectingOfflineMap, setSelectingOfflineMap] = useState(false)
   const [offlineSelectionControlsHeight, setOfflineSelectionControlsHeight] = useState(0)
   const [offlineBounds, setOfflineBounds] = useState(null)
@@ -907,9 +919,10 @@ export default function App() {
   const magicDialogRef = useRef(null)
   const magicDeleteDialogRef = useRef(null)
   const [magicDeletion, setMagicDeletion] = useState(null)
-  const [shareToken] = useState(() =>
-    new URLSearchParams(window.location.search).get('share'),
+  const [sharedTarget, setSharedTarget] = useState(() =>
+    parseShareUrl(window.location.href),
   )
+  const shareToken = sharedTarget?.token ?? null
   const [sharedInfo, setSharedInfo] = useState({ name: '', error: '' })
   const [isLoggedIn, setIsLoggedIn] = useState(false)
   const isLoggedInRef = useRef(false)
@@ -993,7 +1006,7 @@ export default function App() {
   useEffect(() => {
     if (!shareToken) return undefined
     let isCurrent = true
-    fetchSharedLink(shareToken)
+    fetchSharedLink(shareToken, sharedTarget.origin)
       .then(({ name, hikes }) => {
         if (!isCurrent) return
         setSharedInfo({ name, error: '' })
@@ -1033,7 +1046,8 @@ export default function App() {
     return () => {
       isCurrent = false
     }
-  }, [shareToken])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shareToken, sharedTarget?.origin])
 
   const handleHikePanelOpenChange = useCallback((isOpen) => {
     setIsHikePanelOpen(isOpen)
@@ -1180,6 +1194,7 @@ export default function App() {
       } catch (persistError) {
         console.error(persistError)
       }
+      setPersistTick((tick) => tick + 1)
     })
   }
 
@@ -1233,7 +1248,7 @@ export default function App() {
     layoutTimerRef.current = setTimeout(() => {
       lastLayoutKeyRef.current = key
       persist(() => saveLayoutRecord(layout))
-    }, 300)
+    }, 50)
   }
 
   const deleteTrack = (fileId) => {
@@ -1280,6 +1295,49 @@ export default function App() {
     setDrawingError('')
   }
 
+  const flushPersistQueue = useCallback(() => persistQueueRef.current, [])
+  const libraryChangeKey = [
+    tracks.map((track) => `${track.fileId}:${track.displayName ?? ''}:${track.color}`).join(),
+    libraryFolders.folders.map((folder) => `${folder.id}:${folder.name}`).join(),
+    JSON.stringify(libraryFolders.folderByFileId),
+    persistTick,
+  ].join('|')
+  const canSync = isNativeApp && Boolean(account) && server.isReachable
+  const { status: syncStatus, canDownload, canUpload, refresh: refreshSyncStatus } = useSyncStatus({
+    enabled: canSync && !shareToken,
+    paused: isSyncOpen,
+    onAutoSynced: (hasDownloads) => {
+      if (hasDownloads) handleSessionChange({ email: 'local' })
+    },
+    url: server.url,
+    flush: flushPersistQueue,
+    changeKey: libraryChangeKey,
+  })
+
+  // Magic links live on the server, so the Android app only lists them when logged in.
+  useEffect(() => {
+    if (!isNativeApp || shareToken) return undefined
+    if (!account || !server.isReachable) {
+      setMagicLinks([])
+      return undefined
+    }
+    let isCurrent = true
+    fetchMagicLinks()
+      .then((links) => {
+        if (isCurrent) setMagicLinks(links)
+      })
+      .catch(() => {})
+    return () => {
+      isCurrent = false
+    }
+  }, [account, server.isReachable, shareToken, isMagicPanelOpen])
+
+  useEffect(() => {
+    if (!syncNotice) return undefined
+    const timer = setTimeout(() => setSyncNotice(null), 3500)
+    return () => clearTimeout(timer)
+  }, [syncNotice])
+
   const handleSessionChange = (user) => {
     sessionGenerationRef.current += 1
     const generation = sessionGenerationRef.current
@@ -1313,7 +1371,7 @@ export default function App() {
             folderId: hike.folderId ?? null,
           })),
         })
-        setMagicLinks(links ?? [])
+        if (!isNativeApp) setMagicLinks(links ?? [])
         setTracks(
           hikes.map((hike) => ({
             fileId: hike.id,
@@ -1331,6 +1389,40 @@ export default function App() {
       })
       .catch((loadError) => console.error(loadError))
   }
+
+  const openSharedLink = (token, origin) => {
+    handleSessionChange(null)
+    setSharedInfo({ name: '', error: '' })
+    setFolderProfile(null)
+    setActiveProfileFileId(null)
+    setIsMagicPanelOpen(false)
+    setIsAccountMenuOpen(false)
+    setSharedTarget({ token, origin })
+  }
+
+  const exitSharedLink = () => {
+    setSharedTarget(null)
+    setSharedInfo({ name: '', error: '' })
+    setFolderProfile(null)
+    setActiveProfileFileId(null)
+    handleSessionChange({ email: 'local' })
+  }
+
+  // Magic links open in the app: the native side forwards the intent URL.
+  useEffect(() => {
+    if (!isNativeApp) return undefined
+    const open = (url) => {
+      const target = parseShareUrl(url)
+      if (target) openSharedLink(target.token, target.origin)
+    }
+    const handleLink = (event) => open(event.url)
+    window.addEventListener('trace-deep-link', handleLink)
+    window.Capacitor.nativePromise('DeepLink', 'getPending', {})
+      .then(({ url }) => url && open(url))
+      .catch(() => {})
+    return () => window.removeEventListener('trace-deep-link', handleLink)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   // Fall back to an available base map and drop unavailable overlays.
   useEffect(() => {
@@ -1542,8 +1634,14 @@ export default function App() {
         if (dialog.dispatchEvent(new Event('cancel', { cancelable: true }))) dialog.close()
         return
       }
+      if (shareToken) {
+        exitSharedLink()
+        return
+      }
       if (isOfflineMapsOpen || selectingOfflineMap) {
         window.dispatchEvent(new Event('trace-offline-back'))
+      } else if (isSettingsOpen) {
+        setIsSettingsOpen(false)
       } else if (isAccountMenuOpen) {
         setIsAccountMenuOpen(false)
       } else if (isHikePanelOpen) {
@@ -1561,9 +1659,9 @@ export default function App() {
     }
     window.addEventListener('trace-android-back', handleBack)
     return () => window.removeEventListener('trace-android-back', handleBack)
-  }, [isRouteLoading, isOfflineMapsOpen, selectingOfflineMap, isAccountMenuOpen,
+  }, [isRouteLoading, isOfflineMapsOpen, isSettingsOpen, selectingOfflineMap, isAccountMenuOpen,
     isHikePanelOpen, isLayerSwitcherOpen, isMagicPanelOpen, activeControl,
-    profileTrack, isDrawingPath])
+    profileTrack, isDrawingPath, shareToken])
 
   const openSaveDrawingModal = () => {
     setDrawingTitle('')
@@ -1840,9 +1938,19 @@ export default function App() {
           </svg>
           <h1>Lien magique introuvable</h1>
           <p>{sharedInfo.error}</p>
-          <a className="shared-link-error-home" href="/">
-            Retour à la carte
-          </a>
+          {isNativeApp ? (
+            <button
+              type="button"
+              className="shared-link-error-home"
+              onClick={exitSharedLink}
+            >
+              Retour à la carte
+            </button>
+          ) : (
+            <a className="shared-link-error-home" href="/">
+              Retour à la carte
+            </a>
+          )}
         </div>
       </main>
     )
@@ -1896,6 +2004,12 @@ export default function App() {
           theme={theme}
           onSessionChange={handleSessionChange}
           onOpenMagicLinks={openMagicPanel}
+          server={server}
+          onAccountChange={setAccount}
+          onOpenSettings={() => {
+            setIsOfflineMapsOpen(false)
+            setIsSettingsOpen(true)
+          }}
           onToggleTheme={() => {
             hasChosenThemeRef.current = true
             setTheme((currentTheme) =>
@@ -1903,6 +2017,33 @@ export default function App() {
             )
           }}
         />
+        )}
+        {syncNotice && (
+          <div key={syncNotice.id} className="sync-toast" role="status">
+            {syncNotice.text}
+          </div>
+        )}
+        {isNativeApp && !shareToken && (
+          <SyncDialog
+            isOpen={isSyncOpen}
+            serverUrl={server.url}
+            flush={flushPersistQueue}
+            onClose={() => setIsSyncOpen(false)}
+            onSynced={(hasDownloads) => {
+              if (hasDownloads) handleSessionChange({ email: 'local' })
+              refreshSyncStatus()
+            }}
+            onNotice={(text) => setSyncNotice({ id: Date.now(), text })}
+          />
+        )}
+        {isNativeApp && !shareToken && (
+          <SettingsPanel
+            isOpen={isSettingsOpen}
+            serverUrl={server.url}
+            isReachable={server.isReachable}
+            onServerChange={server.update}
+            onClose={() => setIsSettingsOpen(false)}
+          />
         )}
         {isNativeApp && !shareToken && (
           <OfflineMapsPanel
@@ -1932,7 +2073,10 @@ export default function App() {
             className="offline-maps-trigger"
             aria-label="Cartes hors ligne"
             title="Cartes hors ligne"
-            onClick={() => setIsOfflineMapsOpen(true)}
+            onClick={() => {
+              setIsSettingsOpen(false)
+              setIsOfflineMapsOpen(true)
+            }}
           >
             <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
               <path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15m6-12v15" />
@@ -1968,6 +2112,7 @@ export default function App() {
               setIsMagicPanelOpen(false)
             }}
             onReorderHikes={reorderMagicLinkHikes}
+            onOpenLink={(link) => openSharedLink(link.token, server.url)}
             onClose={() => setIsMagicPanelOpen(false)}
             onDelete={(id) =>
               setMagicDeletion(magicLinks.find((link) => link.id === id) ?? null)
@@ -1979,7 +2124,11 @@ export default function App() {
           resetSignal={hikeResetSignal}
           closeSignal={hikePanelCloseSignal}
           onOpenChange={handleHikePanelOpenChange}
-          onCreateMagicLink={isLoggedIn && !isNativeApp ? openMagicModal : undefined}
+          onCreateMagicLink={isLoggedIn && (!isNativeApp || (account && server.isReachable)) ? openMagicModal : undefined}
+          onSync={canSync ? () => setIsSyncOpen(true) : undefined}
+          syncStatus={syncStatus}
+          syncDirections={{ canDownload, canUpload }}
+          deletionScope={isNativeApp ? (account ? 'server' : 'device') : undefined}
           library={libraryFolders}
           tracks={tracks}
           onLayoutChange={persistLayout}

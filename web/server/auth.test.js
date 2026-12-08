@@ -309,6 +309,64 @@ test('persists per-user folders and hikes identified by UUIDs', async (t) => {
     ],
   )
 
+  const listed = await (await call(cookieA, 'GET', '/api/library/magic-links')).json()
+  assert.deepEqual(listed.magicLinks, library.magicLinks)
+
   await call(cookieA, 'DELETE', `/api/library/magic-links/${linkOne}`)
   assert.equal((await fetch(`${origin}/api/shared/${tokens[0]}`)).status, 404)
+})
+
+test('serves a health check and bearer sessions to the native app', async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'trace-native-'))
+  const databasePath = join(directory, 'auth.sqlite')
+  const email = 'hiker@example.com'
+  const password = 'valid-test-password-23'
+  await createUser(email, password, databasePath)
+  const authApi = createAuthApi({
+    databasePath,
+    isProduction: true,
+    expectedOrigin: 'https://maps.example.test',
+  })
+  const server = createServer((req, res) =>
+    authApi.handle(req, res, () => {
+      res.writeHead(404)
+      res.end()
+    }),
+  )
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const origin = `http://127.0.0.1:${server.address().port}`
+  t.after(async () => {
+    await new Promise((resolve) => server.close(resolve))
+    authApi.close()
+    rmSync(directory, { recursive: true, force: true })
+  })
+
+  assert.deepEqual(await (await fetch(`${origin}/api/health`)).json(), {
+    app: 'trace',
+    ok: true,
+  })
+
+  const login = (headers) =>
+    fetch(`${origin}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...headers },
+      body: JSON.stringify({ email, password }),
+    })
+  assert.equal((await login({})).status, 403)
+
+  const result = await (await login({ 'X-Trace-Client': 'native' })).json()
+  assert.equal(typeof result.token, 'string')
+
+  const session = (token) =>
+    fetch(`${origin}/api/auth/session`, {
+      headers: { Authorization: `Bearer ${token}` },
+    }).then((response) => response.json())
+  assert.deepEqual((await session(result.token)).user, { email })
+
+  const logout = await fetch(`${origin}/api/auth/logout`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${result.token}` },
+  })
+  assert.equal(logout.status, 200)
+  assert.equal((await session(result.token)).user, null)
 })

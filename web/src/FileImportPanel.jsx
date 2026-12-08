@@ -198,6 +198,10 @@ export default function FileImportPanel({
   closeSignal,
   onOpenChange,
   onCreateMagicLink,
+  onSync,
+  syncStatus,
+  syncDirections,
+  deletionScope,
   library,
   tracks,
   onLayoutChange,
@@ -215,6 +219,13 @@ export default function FileImportPanel({
   const listId = useId()
   const fileInputRef = useRef(null)
   const triggerRef = useRef(null)
+  const deletionNote = deletionScope && (
+    <p className="file-import-delete-scope">
+      {deletionScope === 'server'
+        ? 'Cette suppression sera définitive sur cet appareil et sur le serveur.'
+        : 'Cette suppression aura lieu uniquement sur cet appareil.'}
+    </p>
+  )
   const folderDeleteDialogRef = useRef(null)
   const fileDeleteDialogRef = useRef(null)
   const renameDialogRef = useRef(null)
@@ -1119,6 +1130,31 @@ export default function FileImportPanel({
         >
           <header className="file-import-header">
             <h2 id="file-import-title">Randonnées</h2>
+            {onSync && (
+              <button
+                type="button"
+                className={`file-import-create-folder file-import-sync${syncStatus === 'pending' ? ' is-pending' : ''}`}
+                aria-label={syncStatus === 'synced' ? 'Tout est synchronisé' : 'Synchroniser avec le serveur'}
+                title={syncStatus === 'synced' ? 'Tout est synchronisé' : syncStatus === 'pending' ? `Synchronisation possible : ${[syncDirections?.canDownload && 'téléchargement', syncDirections?.canUpload && 'envoi'].filter(Boolean).join(' et ')}` : 'Synchroniser avec le serveur'}
+                disabled={syncStatus === 'synced'}
+                onClick={onSync}
+              >
+                <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M20 11a8 8 0 0 0-14.5-4.2L4 9m0-5v5h5" />
+                  <path d="M4 13a8 8 0 0 0 14.5 4.2L20 15m0 5v-5h-5" />
+                </svg>
+                {syncStatus === 'pending' && (
+                  <span className="sync-arrows" aria-hidden="true">
+                    {syncDirections?.canDownload && (
+                      <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 4v15m-6-6 6 6 6-6" /></svg>
+                    )}
+                    {syncDirections?.canUpload && (
+                      <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20V5m-6 6 6-6 6 6" /></svg>
+                    )}
+                  </span>
+                )}
+              </button>
+            )}
           </header>
 
           {(files.length > 0 || folders.length > 0) && (
@@ -1200,6 +1236,14 @@ export default function FileImportPanel({
             aria-live="polite"
           >
             {listEntries.map((entry, index) => {
+              // Entries shown inside an open folder share its box.
+              const isBoxed = (item) =>
+                item?.type === 'folder-controls' ||
+                item?.type === 'folder-no-results' ||
+                (item?.type === 'file' && Boolean(item.folderId))
+              const boxClass = isBoxed(entry)
+                ? ` is-boxed${isBoxed(listEntries[index + 1]) ? '' : ' is-box-end'}`
+                : ''
               if (entry.type === 'folder') {
                 const { folder, folderFileCount } = entry
                 const isExpanded = !collapsedFolders.has(folder.id)
@@ -1211,7 +1255,7 @@ export default function FileImportPanel({
 
                 return (
                   <li
-                    className={`file-import-folder${folderDropTargetId === folder.id ? ' is-drop-target' : ''}${isOrderDropTarget ? ` is-order-drop-target-${folderOrderDropTarget.position}` : ''}`}
+                    className={`file-import-folder${isExpanded ? ' is-open' : ''}${folderDropTargetId === folder.id ? ' is-drop-target' : ''}${isOrderDropTarget ? ` is-order-drop-target-${folderOrderDropTarget.position}` : ''}`}
                     key={`folder-${folder.id}`}
                     onDragStart={(event) => {
                       if (
@@ -1256,27 +1300,11 @@ export default function FileImportPanel({
                           <circle cx="11" cy="16" r="1.2" />
                         </svg>
                       </span>
-                      <button
-                        type="button"
-                        className="file-import-folder-toggle"
-                        aria-label={`${isExpanded ? 'Réduire' : 'Développer'} le dossier ${folder.name}`}
-                        aria-expanded={isExpanded}
-                        onClick={() => toggleFolder(folder.id)}
-                      >
-                        <svg
-                          aria-hidden="true"
-                          viewBox="0 0 24 24"
-                          width="18"
-                          height="18"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        >
-                          <path d="m6 9 6 6 6-6" />
+                      <span className="file-import-folder-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
                         </svg>
-                      </button>
+                      </span>
                       <span className="file-import-folder-name">
                         {folder.name}
                       </span>
@@ -1317,18 +1345,19 @@ export default function FileImportPanel({
                       <button
                         type="button"
                         className="file-import-folder-action file-import-info"
-                        disabled={!folderStatistics}
-                        aria-label={`${isStatsExpanded ? 'Masquer' : 'Afficher'} les statistiques du dossier ${folder.name}`}
-                        aria-expanded={isStatsExpanded}
+                        aria-label={`${isExpanded ? 'Réduire' : 'Développer'} le dossier ${folder.name}`}
+                        aria-expanded={isExpanded}
                         aria-controls={statsId}
-                        title={`${isStatsExpanded ? 'Masquer' : 'Afficher'} les statistiques`}
-                        onClick={() =>
+                        title={`${isExpanded ? 'Réduire' : 'Développer'} le dossier`}
+                        onClick={() => {
+                          toggleFolder(folder.id)
                           setExpandedFolderStats((current) => {
                             const next = new Set(current)
-                            if (!next.delete(folder.id)) next.add(folder.id)
+                            if (isExpanded) next.delete(folder.id)
+                            else next.add(folder.id)
                             return next
                           })
-                        }
+                        }}
                       >
                         <svg
                           aria-hidden="true"
@@ -1337,19 +1366,12 @@ export default function FileImportPanel({
                           height="18"
                           fill="none"
                           stroke="currentColor"
-                          strokeWidth="1.8"
+                          strokeWidth="2"
                           strokeLinecap="round"
-                        >
-                          <circle cx="12" cy="12" r="9" />
-                          <path d="M12 11v6" />
-                          <circle
-                            cx="12"
-                            cy="7.5"
-                            r="1"
-                            fill="currentColor"
-                            stroke="none"
-                          />
-                        </svg>
+                          strokeLinejoin="round"
+                      >
+                          <path d="m6 9 6 6 6-6" />
+                      </svg>
                       </button>
                     </div>
                     <div
@@ -1379,7 +1401,7 @@ export default function FileImportPanel({
 
                 return (
                   <li
-                    className="file-import-folder-controls"
+                    className={`file-import-folder-controls${boxClass}`}
                     key={`folder-controls-${folder.id}`}
                     onDragOver={(event) =>
                       handleFolderDragOver(event, folder.id)
@@ -1540,7 +1562,7 @@ export default function FileImportPanel({
               if (entry.type === 'folder-no-results') {
                 return (
                   <li
-                    className="file-import-folder-no-results"
+                    className={`file-import-folder-no-results${boxClass}`}
                     key={`folder-no-results-${entry.folder.id}`}
                     onDragOver={(event) =>
                       handleFolderDragOver(event, entry.folder.id)
@@ -1566,7 +1588,7 @@ export default function FileImportPanel({
 
               return (
                 <li
-                  className={`file-import-file${folderId ? ' is-folder-child' : ''}${isDropTarget ? ` is-drop-target-${dropTarget.position}` : ''}${draggedFileRef.current?.toLocaleLowerCase() === key ? ' is-dragging' : ''}`}
+                  className={`file-import-file${folderId ? ' is-folder-child' : ''}${boxClass}${isDropTarget ? ` is-drop-target-${dropTarget.position}` : ''}${draggedFileRef.current?.toLocaleLowerCase() === key ? ' is-dragging' : ''}`}
                   key={`${folderId ?? 'root'}-${key}`}
                   onDragOver={(event) => handleFileDragOver(event, fileName)}
                   onDrop={(event) => handleFileDrop(event, fileName, folderId)}
@@ -1651,15 +1673,7 @@ export default function FileImportPanel({
                         strokeLinecap="round"
                         strokeLinejoin="round"
                       >
-                        <circle cx="12" cy="12" r="9" />
-                        <path d="M12 11v6" />
-                        <circle
-                          cx="12"
-                          cy="7.5"
-                          r="1"
-                          fill="currentColor"
-                          stroke="none"
-                        />
+                        <path d="m6 9 6 6 6-6" />
                       </svg>
                     </button>
                   </div>
@@ -1883,6 +1897,7 @@ export default function FileImportPanel({
                   ci-dessous seront supprimés définitivement de la liste et de
                   la carte.
                 </p>
+                {deletionNote}
                 <ul className="file-import-folder-delete-list">
                   {folderDeletion.files.map(({ fileId, displayName }) => (
                     <li key={fileId}>{displayName}</li>
@@ -1890,10 +1905,13 @@ export default function FileImportPanel({
                 </ul>
               </>
             ) : (
+              <>
               <p id="file-import-folder-delete-description">
                 Le dossier « {folderDeletion.folderName} » ne contient aucune
                 randonnée. Sa suppression est définitive.
               </p>
+              {deletionNote}
+              </>
             )}
             <div className="file-import-modal-actions">
               <button
@@ -1942,6 +1960,7 @@ export default function FileImportPanel({
               La randonnée « {fileDeletion.displayName} » sera supprimée
               définitivement de la liste et de la carte.
             </p>
+            {deletionNote}
             <div className="file-import-modal-actions">
               <button
                 type="button"

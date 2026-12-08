@@ -316,6 +316,20 @@ export function createLibraryHandler({
         )
         .run(validateName(body.displayName, { optional: true }), id, email)
     }
+    if ('folderId' in (body ?? {})) {
+      if (body.folderId !== null && !isUuid(body.folderId)) throw badRequest()
+      if (
+        body.folderId !== null &&
+        !database
+          .prepare('SELECT 1 FROM folders WHERE id = ? AND user_email = ?')
+          .get(body.folderId, email)
+      ) {
+        throw badRequest()
+      }
+      database
+        .prepare('UPDATE hikes SET folder_id = ? WHERE id = ? AND user_email = ?')
+        .run(body.folderId, id, email)
+    }
     if ('color' in (body ?? {})) {
       if (typeof body.color !== 'string' || !COLOR_PATTERN.test(body.color)) {
         throw badRequest()
@@ -368,6 +382,29 @@ export function createLibraryHandler({
       return
     }
 
+    // Lightweight listing (no geometry) used by the app to plan a sync.
+    if (req.method === 'GET' && path === '/api/library/summary') {
+      respond(res, 200, {
+        folders: database
+          .prepare('SELECT id, name FROM folders WHERE user_email = ? ORDER BY position')
+          .all(email),
+        hikes: database
+          .prepare(
+            `SELECT id, folder_id, file_name, display_name, color
+             FROM hikes WHERE user_email = ? ORDER BY position`,
+          )
+          .all(email)
+          .map((hike) => ({
+            id: hike.id,
+            folderId: hike.folder_id,
+            fileName: hike.file_name,
+            displayName: hike.display_name,
+            color: hike.color,
+          })),
+      })
+      return
+    }
+
     if (req.method === 'GET' && path === '/api/library') {
       respond(res, 200, loadLibrary(email))
       return
@@ -397,6 +434,11 @@ export function createLibraryHandler({
     }
 
     if (collection === 'magic-links') {
+      if (req.method === 'GET' && !id) {
+        respond(res, 200, { magicLinks: loadMagicLinks(email) })
+        return
+      }
+
       if (req.method === 'POST' && !id) {
         const body = await readBody()
         const token = transaction(() => createMagicLink(email, body))

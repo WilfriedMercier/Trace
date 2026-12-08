@@ -145,8 +145,20 @@ function setSecurityHeaders(res, isProduction) {
   }
 }
 
+function getBearerToken(req) {
+  const match = /^Bearer (\S+)$/.exec(req.headers.authorization ?? '')
+  return match?.[1]
+}
+
+function isNativeClient(req) {
+  return req.headers['x-trace-client'] === 'native' && !req.headers.origin
+}
+
 function validateOrigin(req, expectedOrigin) {
   const origin = req.headers.origin
+  // The Android app sends native HTTP requests without an Origin header and
+  // authenticates with a bearer token, which browsers cannot forge cross-site.
+  if (origin === undefined) return isNativeClient(req) || Boolean(getBearerToken(req))
   if (typeof origin !== 'string') return false
 
   if (expectedOrigin) return origin === expectedOrigin
@@ -243,7 +255,7 @@ export function createAuthApi({
   const dummyHash = hashPassword(randomBytes(32).toString('base64url'))
 
   const getSessionEmail = (req) => {
-    const token = getCookie(req, SESSION_COOKIE)
+    const token = getBearerToken(req) ?? getCookie(req, SESSION_COOKIE)
     if (!token) return null
 
     const now = Date.now()
@@ -279,6 +291,11 @@ export function createAuthApi({
 
     if (path === '/api/library' || path?.startsWith('/api/library/')) {
       await handleLibrary(req, res, path)
+      return
+    }
+
+    if (req.method === 'GET' && path === '/api/health') {
+      respond(res, 200, { app: 'trace', ok: true })
       return
     }
 
@@ -345,7 +362,10 @@ export function createAuthApi({
         'Set-Cookie',
         `${SESSION_COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_LIFETIME_SECONDS}${isProduction ? '; Secure' : ''}`,
       )
-      respond(res, 200, { user: { email: user.email } })
+      respond(res, 200, {
+        user: { email: user.email },
+        ...(isNativeClient(req) ? { token } : {}),
+      })
       return
     }
 
@@ -355,7 +375,7 @@ export function createAuthApi({
         return
       }
 
-      const token = getCookie(req, SESSION_COOKIE)
+      const token = getBearerToken(req) ?? getCookie(req, SESSION_COOKIE)
       if (token) {
         database
           .prepare('DELETE FROM sessions WHERE token_hash = ?')
@@ -374,7 +394,7 @@ export function createAuthApi({
 
   return {
     handle(req, res, next) {
-      if (!/^\/api\/(auth|library|shared)(\/|\?|$)/.test(req.url ?? '')) {
+      if (!/^\/api\/(auth|library|shared|health)(\/|\?|$)/.test(req.url ?? '')) {
         next()
         return
       }

@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { apiUrl, isNativeApp } from './apiBase.js'
+import { getStoredToken, serverRequest, storeToken } from './serverApi.js'
 
 export default function AccountMenu({
   theme,
   onToggleTheme,
   onSessionChange,
   onOpenMagicLinks,
+  server,
+  onAccountChange,
+  onOpenSettings,
   isOpen,
   onOpenChange,
 }) {
@@ -19,13 +23,11 @@ export default function AccountMenu({
   const [password, setPassword] = useState('')
   const [isPasswordVisible, setIsPasswordVisible] = useState(false)
   const [error, setError] = useState('')
+  const [isShaking, setIsShaking] = useState(false)
   const [notice, setNotice] = useState(null)
 
   useEffect(() => {
-    if (isNativeApp) {
-      setIsCheckingSession(false)
-      return undefined
-    }
+    if (isNativeApp) return undefined
     let active = true
     fetch(apiUrl('/api/auth/session'), { credentials: 'same-origin' })
       .then(async (response) => {
@@ -52,6 +54,36 @@ export default function AccountMenu({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  // Native: restore the saved account once the server answers.
+  const nativeUrl = isNativeApp && server?.isReachable ? server.url : ''
+  useEffect(() => {
+    if (!isNativeApp) return undefined
+    const token = getStoredToken()
+    if (!nativeUrl || !token) {
+      setIsCheckingSession(false)
+      return undefined
+    }
+    let active = true
+    serverRequest(nativeUrl, 'GET', '/api/auth/session', { token })
+      .then(({ status, data }) => {
+        if (!active) return
+        if (status === 200 && data?.user) setUser(data.user)
+        else if (status === 200 || status === 401) storeToken(null)
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setIsCheckingSession(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [nativeUrl])
+
+  useEffect(() => {
+    onAccountChange?.(user)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user])
 
   useEffect(() => {
     if (!notice) return undefined
@@ -91,6 +123,22 @@ export default function AccountMenu({
     setIsSubmitting(true)
 
     try {
+      if (isNativeApp) {
+        const { status, data } = await serverRequest(server.url, 'POST', '/api/auth/login', {
+          body: { email, password },
+        })
+        if (status !== 200 || !data?.token) {
+          throw new Error(data?.error || 'Connexion impossible.')
+        }
+        storeToken(data.token)
+        setUser(data.user)
+        setNotice({ id: Date.now(), text: `Connecté : ${data.user.email}` })
+        setEmail('')
+        setPassword('')
+        setIsPasswordVisible(false)
+        setIsLoginOpen(false)
+        return
+      }
       const response = await fetch(apiUrl('/api/auth/login'), {
         method: 'POST',
         credentials: 'same-origin',
@@ -110,6 +158,7 @@ export default function AccountMenu({
       setIsPasswordVisible(false)
       setIsLoginOpen(false)
     } catch (loginError) {
+      setIsShaking(true)
       setError(
         loginError instanceof Error
           ? loginError.message
@@ -123,6 +172,18 @@ export default function AccountMenu({
   const handleLogout = async () => {
     setError('')
     try {
+      if (isNativeApp) {
+        const token = getStoredToken()
+        storeToken(null)
+        setUser(null)
+        setNotice({ id: Date.now(), text: 'Déconnecté' })
+        onOpenChange(false)
+        // Best effort: the local session is already gone if the server is down.
+        if (token && server?.url) {
+          await serverRequest(server.url, 'POST', '/api/auth/logout', { token }).catch(() => {})
+        }
+        return
+      }
       const response = await fetch(apiUrl('/api/auth/logout'), {
         method: 'POST',
         credentials: 'same-origin',
@@ -192,23 +253,22 @@ export default function AccountMenu({
       >
         {isCheckingSession ? (
           <p className="account-menu-status">Vérification de la session…</p>
-        ) : user ? (
-          <p className="account-menu-status">{user.email}</p>
         ) : null}
         <div className="account-menu-actions">
           {!isCheckingSession &&
-            !isNativeApp &&
             (user ? (
               <button
                 type="button"
-                className="account-menu-action"
+                className="account-menu-icon-button account-menu-sign-out"
+                aria-label="Se déconnecter"
+                title={isNativeApp ? 'Se déconnecter' : `Se déconnecter (${user.email})`}
                 onClick={handleLogout}
               >
                 <svg
                   aria-hidden="true"
                   viewBox="0 0 24 24"
-                  width="18"
-                  height="18"
+                  width="20"
+                  height="20"
                   fill="none"
                   stroke="currentColor"
                   strokeWidth="1.8"
@@ -218,14 +278,18 @@ export default function AccountMenu({
                   <path d="M14 7l5 5-5 5M19 12H9" />
                   <path d="M13 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6" />
                 </svg>
-                <span>Se déconnecter</span>
               </button>
             ) : (
               <button
                 type="button"
                 className="account-menu-icon-button account-menu-sign-in"
                 aria-label="Se connecter"
-                title="Se connecter"
+                title={
+                  isNativeApp && !server?.isReachable
+                    ? 'Configurez et testez un serveur dans les paramètres pour vous connecter'
+                    : 'Se connecter'
+                }
+                disabled={isNativeApp && !server?.isReachable}
                 onClick={() => {
                   onOpenChange(false)
                   setError('')
@@ -248,7 +312,7 @@ export default function AccountMenu({
                 </svg>
               </button>
             ))}
-          {user && !isNativeApp && (
+          {user && (
             <button
               type="button"
               className="account-menu-icon-button account-menu-magic-links"
@@ -272,6 +336,33 @@ export default function AccountMenu({
               >
                 <path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1" />
                 <path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1" />
+              </svg>
+            </button>
+          )}
+          {isNativeApp && (
+            <button
+              type="button"
+              className="account-menu-icon-button account-menu-settings"
+              aria-label="Paramètres"
+              title="Paramètres"
+              onClick={() => {
+                onOpenChange(false)
+                onOpenSettings?.()
+              }}
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                width="20"
+                height="20"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <circle cx="12" cy="12" r="3" />
+                <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5h0a1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" />
               </svg>
             </button>
           )}
@@ -327,7 +418,8 @@ export default function AccountMenu({
 
       <dialog
         ref={dialogRef}
-        className="account-login-modal"
+        className={`account-login-modal${isShaking ? ' is-shaking' : ''}`}
+        onAnimationEnd={() => setIsShaking(false)}
         aria-labelledby="account-login-title"
         aria-describedby="account-login-description"
         onCancel={(event) => {

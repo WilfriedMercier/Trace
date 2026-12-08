@@ -105,6 +105,7 @@ export const updateHikeRecord = (id, changes) =>
     if (!hike) return
     if ('displayName' in changes) hike.displayName = changes.displayName
     if ('color' in changes) hike.color = changes.color
+    if ('folderId' in changes) hike.folderId = changes.folderId
     hikes.put(hike)
   })
 
@@ -162,4 +163,35 @@ export const saveLayoutRecord = (layout) =>
         folderId: folderId === null || folderIds.has(folderId) ? folderId : hike.folderId,
       })
     })
+  })
+
+// Adds records downloaded from the server, keeping their ids so that hikes
+// created locally later still land in the right (already synced) folder.
+export const importRecords = ({ folders: newFolders, hikes: newHikes }) =>
+  run('readwrite', async (folders, hikes) => {
+    const [folderRecords, hikeRecords] = await Promise.all([
+      promisify(folders.getAll()),
+      promisify(hikes.getAll()),
+    ])
+    const folderIds = new Set(folderRecords.map(({ id }) => id))
+    const hikeIds = new Set(hikeRecords.map(({ id }) => id))
+    let folderPosition = nextPosition(folderRecords)
+    let hikePosition = nextPosition(hikeRecords)
+    for (const folder of newFolders) {
+      if (folderIds.has(folder.id)) continue
+      folders.put({ id: folder.id, name: folder.name, position: folderPosition++ })
+      folderIds.add(folder.id)
+    }
+    for (const hike of newHikes) {
+      if (hikeIds.has(hike.id)) continue
+      hikes.put({
+        id: hike.id,
+        folderId: folderIds.has(hike.folderId) ? hike.folderId : null,
+        fileName: hike.fileName,
+        displayName: hike.displayName ?? null,
+        color: hike.color,
+        geojson: hike.geojson,
+        position: hikePosition++,
+      })
+    }
   })
