@@ -290,7 +290,95 @@ test('persists per-user folders and hikes identified by UUIDs', async (t) => {
   const shared = await (await fetch(`${origin}/api/shared/${tokens[0]}`)).json()
   assert.equal(shared.name, 'Sortie')
   assert.deepEqual(shared.hikes.map(({ id }) => id), [hikeB, hikeA])
+  await call(cookieA, 'PATCH', `/api/library/hikes/${hikeB}`, {
+    displayName: 'Renommée',
+    color: '#0000ff',
+  })
+  await call(cookieA, 'PUT', '/api/library/layout', {
+    folders: [folderId],
+    hikes: [
+      { id: hikeB, folderId: null },
+      { id: hikeA, folderId },
+    ],
+  })
+  const updated = await (await fetch(`${origin}/api/shared/${tokens[0]}`)).json()
+  assert.deepEqual(
+    updated.hikes.map(({ id, displayName, color }) => ({ id, displayName, color })),
+    [
+      { id: hikeB, displayName: 'Renommée', color: '#0000ff' },
+      { id: hikeA, displayName: 'Boucle', color: '#ff0000' },
+    ],
+  )
+  assert.deepEqual(
+    (await (await call(cookieA, 'GET', '/api/library/magic-links')).json()).magicLinks[0]
+      .hikeIds,
+    [hikeB, hikeA],
+  )
+  await call(cookieA, 'PUT', '/api/library/layout', {
+    folders: [folderId],
+    hikes: [
+      { id: hikeB, folderId },
+      { id: hikeA, folderId: null },
+    ],
+  })
   assert.equal((await fetch(`${origin}/api/shared/${'x'.repeat(43)}`)).status, 404)
+
+  const folderLink = '66666666-6666-4666-8666-666666666666'
+  const created = await call(cookieA, 'POST', '/api/library/magic-links', {
+    id: folderLink,
+    name: 'ignored',
+    folderId,
+  })
+  const folderToken = (await created.json()).token
+  const readFolderLink = async () =>
+    (await fetch(`${origin}/api/shared/${folderToken}`)).json()
+  let followed = await readFolderLink()
+  assert.equal(followed.name, 'Alpes')
+  assert.deepEqual(followed.hikes.map(({ id }) => id), [hikeB])
+  await call(cookieA, 'PUT', '/api/library/layout', {
+    folders: [folderId],
+    hikes: [
+      { id: hikeB, folderId },
+      { id: hikeA, folderId },
+    ],
+  })
+  followed = await readFolderLink()
+  assert.deepEqual(followed.hikes.map(({ id }) => id), [hikeB, hikeA])
+  await call(cookieA, 'PATCH', `/api/library/folders/${folderId}`, { name: 'Renommé' })
+  const listedLinks = (await (await call(cookieA, 'GET', '/api/library/magic-links')).json())
+    .magicLinks
+  const listedFolderLink = listedLinks.find(({ id }) => id === folderLink)
+  assert.equal(listedFolderLink.name, 'Renommé')
+  assert.deepEqual(listedFolderLink.hikeIds, [hikeB, hikeA])
+  assert.equal(
+    (await call(cookieA, 'PATCH', `/api/library/magic-links/${folderLink}`, {
+      hikeIds: [hikeA, hikeB],
+    })).status,
+    400,
+  )
+  await call(cookieA, 'PUT', '/api/library/layout', {
+    folders: [folderId],
+    hikes: [
+      { id: hikeB, folderId },
+      { id: hikeA, folderId: null },
+    ],
+  })
+  await call(cookieA, 'PUT', '/api/library/layout', {
+    folders: [folderId],
+    hikes: [
+      { id: hikeB, folderId: null },
+      { id: hikeA, folderId: null },
+    ],
+  })
+  assert.equal((await fetch(`${origin}/api/shared/${folderToken}`)).status, 404)
+  await call(cookieA, 'PUT', '/api/library/layout', {
+    folders: [folderId],
+    hikes: [
+      { id: hikeB, folderId },
+      { id: hikeA, folderId: null },
+    ],
+  })
+  await call(cookieA, 'DELETE', `/api/library/magic-links/${folderLink}`)
   assert.equal((await call(cookieB, 'DELETE', `/api/library/magic-links/${linkTwo}`)).status, 200)
   assert.equal((await fetch(`${origin}/api/shared/${tokens[1]}`)).status, 200)
 

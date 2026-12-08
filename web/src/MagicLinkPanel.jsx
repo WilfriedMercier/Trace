@@ -1,6 +1,7 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { isNativeApp } from './apiBase.js'
 import { getStoredServerUrl } from './serverApi.js'
+import PanelResizeHandle from './PanelResizeHandle.jsx'
 
 // The /share/<token> path lets the Android app claim the link on any server.
 export const getMagicLinkUrl = (token) =>
@@ -31,10 +32,38 @@ export default function MagicLinkPanel({
   onCenterHike,
   onReorderHikes,
   onOpenLink,
+  focus,
 }) {
   const [copiedId, setCopiedId] = useState(null)
   const [expandedIds, setExpandedIds] = useState(() => new Set())
   const [dropTarget, setDropTarget] = useState(null)
+  const [panelWidth, setPanelWidth] = useState(null)
+  const [highlightedId, setHighlightedId] = useState(null)
+  const listRef = useRef(null)
+  const panelRef = useRef(null)
+
+  useEffect(() => {
+    if (!focus) return undefined
+    setExpandedIds((current) => new Set(current).add(focus.id))
+    setHighlightedId(focus.id)
+    // scrollIntoView would also scroll the translated-off-screen map container.
+    const scrollTimer = setTimeout(() => {
+      const item = listRef.current?.querySelector(`[data-link-id="${focus.id}"]`)
+      let scroller = item?.parentElement
+      while (scroller && scroller.scrollHeight <= scroller.clientHeight) {
+        scroller = scroller.parentElement
+        if (scroller === panelRef.current?.parentElement) return
+      }
+      if (!item || !scroller) return
+      const offset = item.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+      scroller.scrollTop += offset - 8
+    }, 250)
+    const clearTimer = setTimeout(() => setHighlightedId(null), 2500)
+    return () => {
+      clearTimeout(scrollTimer)
+      clearTimeout(clearTimer)
+    }
+  }, [focus])
   const draggedRef = useRef(null)
 
   const reorder = (event, link, targetId) => {
@@ -78,10 +107,19 @@ export default function MagicLinkPanel({
 
   return (
     <aside
+      ref={panelRef}
       className={`magic-link-panel${isOpen ? ' is-open' : ''}`}
       aria-labelledby="magic-link-title"
       aria-hidden={!isOpen}
+      style={panelWidth === null ? undefined : { '--magic-link-panel-width': `${panelWidth}px` }}
     >
+      <PanelResizeHandle
+        axis="horizontal"
+        label="Redimensionner le panneau des liens magiques"
+        minSize={280}
+        maxSize={640}
+        onResize={setPanelWidth}
+      />
       <header className="magic-link-panel-header">
         <h2 id="magic-link-title">Liens magiques</h2>
         <button
@@ -96,9 +134,13 @@ export default function MagicLinkPanel({
       {links.length === 0 ? (
         <p className="magic-link-empty">Aucun lien magique pour le moment.</p>
       ) : (
-        <ul className="magic-link-list">
+        <ul className="magic-link-list" ref={listRef}>
           {links.map((link) => (
-            <li key={link.id} className="magic-link-item">
+            <li
+              key={link.id}
+              data-link-id={link.id}
+              className={`magic-link-item${highlightedId === link.id ? ' is-highlighted' : ''}`}
+            >
               <div className="magic-link-row">
               <button
                 type="button"
@@ -197,7 +239,8 @@ export default function MagicLinkPanel({
                       >
                         <span
                           className="magic-link-hike-drag-handle"
-                          draggable
+                          draggable={!link.folderId}
+                          style={link.folderId ? { display: 'none' } : undefined}
                           aria-label={`Déplacer ${name}`}
                           onDragStart={(event) => {
                             draggedRef.current = { linkId: link.id, hikeId }

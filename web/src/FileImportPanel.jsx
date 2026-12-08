@@ -1501,7 +1501,6 @@ export default function FileImportPanel({
                         <button
                           type="button"
                           className="file-import-folder-action file-import-folder-control-action"
-                          disabled={folderFileCount === 0}
                           aria-label={`Créer un lien magique pour le dossier ${folder.name}`}
                           title={`Créer un lien magique pour le dossier ${folder.name}`}
                           onClick={() =>
@@ -1515,6 +1514,7 @@ export default function FileImportPanel({
                                 )
                                 .map((fileName) => fileName.toLocaleLowerCase()),
                               defaultName: folder.name,
+                              folderId: folder.id,
                             })
                           }
                         >

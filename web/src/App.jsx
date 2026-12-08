@@ -1059,10 +1059,25 @@ export default function App() {
     setHikePanelCloseSignal((signal) => signal + 1)
   }
 
-  const openMagicModal = ({ hikeIds, defaultName }) => {
+  const [magicFocus, setMagicFocus] = useState(null)
+  const [liveLayout, setLiveLayout] = useState(null)
+  const [folderNames, setFolderNames] = useState({})
+
+  const openMagicModal = ({ hikeIds, defaultName, folderId }) => {
+    const existing = displayedMagicLinks.find((link) =>
+      folderId
+        ? link.folderId === folderId
+        : !link.folderId && link.hikeIds.length === 1 && hikeIds.length === 1 && link.hikeIds[0] === hikeIds[0],
+    )
+    if (existing) {
+      setMagicFocus({ id: existing.id })
+      openMagicPanel()
+      return
+    }
+
     setMagicName(defaultName ?? '')
     setMagicError('')
-    setMagicModal({ hikeIds })
+    setMagicModal({ hikeIds, folderId })
   }
 
   const createMagicLink = async (event) => {
@@ -1074,7 +1089,12 @@ export default function App() {
     setMagicError('')
     try {
       await persistQueueRef.current
-      const link = { id: crypto.randomUUID(), name, hikeIds: magicModal.hikeIds }
+      const link = {
+        id: crypto.randomUUID(),
+        name,
+        hikeIds: magicModal.hikeIds,
+        ...(magicModal.folderId ? { folderId: magicModal.folderId } : {}),
+      }
       const { token } = await createMagicLinkRecord(link)
       if (generation !== sessionGenerationRef.current) return
       setMagicLinks((current) => [...current, { ...link, token }])
@@ -1091,6 +1111,28 @@ export default function App() {
     setMagicLinks((current) => current.filter((link) => link.id !== id))
     persist(() => deleteMagicLinkRecord(id))
   }
+
+  // Folder links always mirror the current name and content of their folder.
+  const displayedMagicLinks = magicLinks.map((link) => {
+    if (!link.folderId) return link
+    const folderName =
+      folderNames[link.folderId] ??
+      libraryFolders.folders.find((item) => item.id === link.folderId)?.name
+    if (folderName === undefined) return link
+    const placements =
+      liveLayout ??
+      tracks.map((track) => ({
+        id: track.fileId,
+        folderId: libraryFolders.folderByFileId[track.fileId] ?? null,
+      }))
+    return {
+      ...link,
+      name: folderName,
+      hikeIds: placements
+        .filter((hike) => hike.folderId === link.folderId)
+        .map((hike) => hike.id),
+    }
+  })
 
   const reorderMagicLinkHikes = (id, hikeIds) => {
     setMagicLinks((current) =>
@@ -1226,6 +1268,7 @@ export default function App() {
   }
 
   const persistLayout = (layout) => {
+    setLiveLayout(layout.hikes)
     setFolderProfile((current) => {
       if (!current) return current
       const orderedFileIds = layout.hikes
@@ -1272,6 +1315,8 @@ export default function App() {
   }
 
   const clearHikes = () => {
+    setLiveLayout(null)
+    setFolderNames({})
     setTracks([])
     setMagicLinks([])
     setIsMagicPanelOpen(false)
@@ -2102,7 +2147,8 @@ export default function App() {
           <MagicLinkPanel
             key={hikeResetSignal}
             isOpen={isMagicPanelOpen}
-            links={magicLinks}
+            links={displayedMagicLinks}
+            focus={magicFocus}
             tracks={tracks}
             onCenterHike={(fileId) => {
               setFolderProfile(null)
@@ -2132,13 +2178,18 @@ export default function App() {
           library={libraryFolders}
           tracks={tracks}
           onLayoutChange={persistLayout}
-          onCreateFolder={(folder) =>
+          onCreateFolder={(folder) => {
+            setFolderNames((current) => ({ ...current, [folder.id]: folder.name }))
             persist(() => createFolderRecord(folder))
-          }
-          onRenameFolder={(id, name) =>
+          }}
+          onRenameFolder={(id, name) => {
+            setFolderNames((current) => ({ ...current, [id]: name }))
             persist(() => renameFolderRecord(id, name))
-          }
-          onDeleteFolder={(id) => persist(() => deleteFolderRecord(id))}
+          }}
+          onDeleteFolder={(id) => {
+            setMagicLinks((current) => current.filter((link) => link.folderId !== id))
+            persist(() => deleteFolderRecord(id))
+          }}
           onFilesAdded={(loadedFiles) => {
             const newTracks = loadedFiles.map((track, index) => ({
               ...track,

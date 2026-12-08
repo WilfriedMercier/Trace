@@ -52,6 +52,13 @@ export function openAuthDatabase(databasePath = getDatabasePath()) {
     ${LIBRARY_SCHEMA}
   `)
 
+  const linkColumns = database.prepare('PRAGMA table_info(magic_links)').all()
+  if (!linkColumns.some(({ name }) => name === 'folder_id')) {
+    database.exec(
+      'ALTER TABLE magic_links ADD COLUMN folder_id TEXT REFERENCES folders(id) ON DELETE CASCADE',
+    )
+  }
+
   if (databasePath !== ':memory:') {
     chmodSync(databasePath, 0o600)
   }

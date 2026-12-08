@@ -34,7 +34,8 @@ export const LIBRARY_SCHEMA = `
     user_email TEXT NOT NULL REFERENCES users(email) ON DELETE CASCADE,
     token TEXT NOT NULL UNIQUE,
     name TEXT NOT NULL,
-    created_at INTEGER NOT NULL
+    created_at INTEGER NOT NULL,
+    folder_id TEXT REFERENCES folders(id) ON DELETE CASCADE
   ) WITHOUT ROWID;
   CREATE INDEX IF NOT EXISTS magic_links_user ON magic_links(user_email, created_at);
   CREATE TABLE IF NOT EXISTS magic_link_hikes (
@@ -164,6 +165,7 @@ export function createLibraryHandler({
       .run(email, lng, lat, zoom, lng, lat, zoom)
   }
 
+  // A folder link has no stored hikes: it follows the folder's name and content.
   const loadMagicLinks = (email) => {
     const hikeRows = database
       .prepare(
@@ -172,10 +174,16 @@ export function createLibraryHandler({
          ORDER BY position`,
       )
       .all(email)
+    const folderHikes = database
+      .prepare(
+        'SELECT id FROM hikes WHERE folder_id = ? AND user_email = ? ORDER BY position',
+      )
     return database
       .prepare(
-        `SELECT id, name, token, created_at FROM magic_links
-         WHERE user_email = ? ORDER BY created_at`,
+        `SELECT magic_links.id, COALESCE(folders.name, magic_links.name) AS name,
+                magic_links.token, magic_links.created_at, magic_links.folder_id
+         FROM magic_links LEFT JOIN folders ON folders.id = magic_links.folder_id
+         WHERE magic_links.user_email = ? ORDER BY magic_links.created_at`,
       )
       .all(email)
       .map((link) => ({
@@ -183,15 +191,34 @@ export function createLibraryHandler({
         name: link.name,
         token: link.token,
         createdAt: link.created_at,
-        hikeIds: hikeRows
-          .filter((row) => row.link_id === link.id)
-          .map((row) => row.hike_id),
+        ...(link.folder_id ? { folderId: link.folder_id } : {}),
+        hikeIds: link.folder_id
+          ? folderHikes.all(link.folder_id, email).map((row) => row.id)
+          : hikeRows
+              .filter((row) => row.link_id === link.id)
+              .map((row) => row.hike_id),
       }))
   }
 
   const createMagicLink = (email, body) => {
     if (!isUuid(body?.id)) throw badRequest()
     const name = validateName(body.name)
+    if (body.folderId !== undefined) {
+      if (!isUuid(body.folderId)) throw badRequest()
+      const folder = database
+        .prepare('SELECT name FROM folders WHERE id = ? AND user_email = ?')
+        .get(body.folderId, email)
+      if (!folder) throw badRequest()
+      const token = randomBytes(32).toString('base64url')
+      database
+        .prepare(
+          `INSERT INTO magic_links (id, user_email, token, name, created_at, folder_id)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+        )
+        .run(body.id, email, token, folder.name, Date.now(), body.folderId)
+      return token
+    }
+
     const hikeIds = body.hikeIds
     if (
       !Array.isArray(hikeIds) ||
@@ -235,7 +262,9 @@ export function createLibraryHandler({
     }
 
     const belongsToUser = database
-      .prepare('SELECT 1 FROM magic_links WHERE id = ? AND user_email = ?')
+      .prepare(
+        'SELECT 1 FROM magic_links WHERE id = ? AND user_email = ? AND folder_id IS NULL',
+      )
       .get(id, email)
     if (!belongsToUser) throw badRequest()
 
@@ -521,7 +550,12 @@ export function createSharedHandler({ database, respond }) {
     }
 
     const link = database
-      .prepare('SELECT id, name FROM magic_links WHERE token = ?')
+      .prepare(
+        `SELECT magic_links.id, COALESCE(folders.name, magic_links.name) AS name,
+                magic_links.folder_id
+         FROM magic_links LEFT JOIN folders ON folders.id = magic_links.folder_id
+         WHERE magic_links.token = ?`,
+      )
       .get(token)
     if (!link) {
       respond(res, 404, { error: 'Lien introuvable.' })
@@ -530,12 +564,15 @@ export function createSharedHandler({ database, respond }) {
 
     const hikes = database
       .prepare(
-        `SELECT hikes.id, hikes.file_name, hikes.display_name, hikes.color, hikes.geojson
-         FROM magic_link_hikes JOIN hikes ON hikes.id = magic_link_hikes.hike_id
-         WHERE magic_link_hikes.link_id = ?
-         ORDER BY magic_link_hikes.position`,
+        link.folder_id
+          ? `SELECT id, file_name, display_name, color, geojson
+             FROM hikes WHERE folder_id = ? ORDER BY position`
+          : `SELECT hikes.id, hikes.file_name, hikes.display_name, hikes.color, hikes.geojson
+             FROM magic_link_hikes JOIN hikes ON hikes.id = magic_link_hikes.hike_id
+             WHERE magic_link_hikes.link_id = ?
+             ORDER BY magic_link_hikes.position`,
       )
-      .all(link.id)
+      .all(link.folder_id ?? link.id)
       .map((hike) => ({
         id: hike.id,
         fileName: hike.file_name,
@@ -543,6 +580,10 @@ export function createSharedHandler({ database, respond }) {
         color: hike.color,
         geojson: JSON.parse(hike.geojson),
       }))
+    if (hikes.length === 0) {
+      respond(res, 404, { error: 'Lien introuvable.' })
+      return
+    }
     res.setHeader('Cache-Control', 'no-store')
     respond(res, 200, { name: link.name, hikes })
   }
