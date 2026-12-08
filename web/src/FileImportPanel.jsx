@@ -1207,9 +1207,14 @@ export default function FileImportPanel({
                   </svg>
                 </button>
               )}
-              {(files.length > 0 || folders.length > 1) && (
+              {(files.length > 0 || folders.length > 0) && (
                 <button
                   type="button"
+                  disabled={
+                    folders.length +
+                      files.filter((fileId) => !folderByFileId[fileId]).length <
+                    2
+                  }
                   className={`file-import-sort${sortDirection ? ' is-active' : ''}`}
                   aria-label={`Trier les dossiers et les randonnées : ${sortLabel}`}
                   aria-pressed={sortDirection !== null}
@@ -1470,7 +1475,7 @@ export default function FileImportPanel({
                     </button>
                     <button
                       type="button"
-                      disabled={folderFileCount === 0}
+                      disabled={folderFileCount < 2}
                       className={`file-import-folder-sort${folderSortDirection ? ' is-active' : ''}`}
                       aria-label={`Trier les randonnées dans ${folder.name} : ${folderSortLabel}`}
                       aria-pressed={folderSortDirection !== null}

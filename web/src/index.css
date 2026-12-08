@@ -3414,6 +3414,7 @@ body {
 .file-import-folder-search.is-disabled,
 .file-import-folder-action:disabled,
 .file-import-folder-sort:disabled,
+.file-import-sort:disabled,
 .file-import-folder-toggle:disabled,
 .elevation-profile-header-action:disabled,
 .place-search-submit:disabled {
@@ -3422,6 +3423,7 @@ body {
 
 .file-import-folder-action:disabled,
 .file-import-folder-sort:disabled,
+.file-import-sort:disabled,
 .file-import-folder-toggle:disabled {
   opacity: 0.55;
 }
