@@ -62,6 +62,7 @@ export default function ElevationProfilePanel({
   track,
   height,
   onHeightChange,
+  onOccupiedHeightChange,
   isDrawingPath = false,
   onPreviousTrack,
   onNextTrack,
@@ -84,6 +85,21 @@ export default function ElevationProfilePanel({
   onHoverPoint,
 }) {
   const chartRef = useRef(null)
+  const panelRef = useRef(null)
+
+  // Lets the map controls move above the panel, including its bottom margin.
+  useEffect(() => {
+    const panel = panelRef.current
+    if (!panel || !onOccupiedHeightChange) return undefined
+    const report = () => onOccupiedHeightChange(Math.round(panel.getBoundingClientRect().height) + 16)
+    report()
+    const observer = new ResizeObserver(report)
+    observer.observe(panel)
+    return () => {
+      observer.disconnect()
+      onOccupiedHeightChange(0)
+    }
+  }, [onOccupiedHeightChange])
   const [chartSize, setChartSize] = useState(INITIAL_CHART_SIZE)
   const [hoveredIndex, setHoveredIndex] = useState(null)
   const [isCollapsed, setIsCollapsed] = useState(false)
@@ -286,6 +302,7 @@ export default function ElevationProfilePanel({
 
   return (
     <section
+      ref={panelRef}
       className={`elevation-profile-panel${isDrawingPath ? ' is-drawing' : ''}${showCompactTooltip ? ' has-compact-tooltip' : ''}${isCollapsible && isCollapsed ? ' is-collapsed' : ''}`}
       style={{
         '--track-color': track.color ?? '#d12f2f',

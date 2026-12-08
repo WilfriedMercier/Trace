@@ -4373,3 +4373,8 @@ button.shared-link-error-home {
   background: rgba(96, 165, 250, 0.14);
   box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.4);
 }
+
+.app .maplibregl-ctrl-bottom-right {
+  bottom: var(--bottom-panel-height, 0px);
+  transition: bottom 150ms ease;
+}

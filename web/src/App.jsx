@@ -936,6 +936,7 @@ export default function App() {
   const [activeProfileFileId, setActiveProfileFileId] = useState(null)
   const [folderProfile, setFolderProfile] = useState(null)
   const [profilePanelHeight, setProfilePanelHeight] = useState(null)
+  const [profileOccupiedHeight, setProfileOccupiedHeight] = useState(0)
   const [hoveredPoint, setHoveredPoint] = useState(null)
   const [isDrawingPath, setIsDrawingPath] = useState(false)
   const [drawingPoints, setDrawingPoints] = useState([])
@@ -1993,6 +1994,7 @@ export default function App() {
     <div
       className={`app${isNativeApp ? ' is-native' : ''}${isDrawingPath ? ' is-drawing-path' : ''}${shareToken ? ' is-shared' : ''}${selectingOfflineMap ? ' is-selecting-offline-map' : ''}${isDownloadingOfflineMap ? ' is-downloading-offline-map' : ''}`}
       data-theme={theme}
+      style={{ '--bottom-panel-height': `${profileOccupiedHeight}px` }}
     >
       <div className="map-wrapper">
         <Map
@@ -2219,6 +2221,7 @@ export default function App() {
             track={profileTrack}
             height={profilePanelHeight}
             onHeightChange={setProfilePanelHeight}
+            onOccupiedHeightChange={setProfileOccupiedHeight}
             isDrawingPath={isDrawingPath}
             canSaveDrawing={drawingPoints.length > 0}
             canUndoDrawingChange={undoDrawingSnapshots.length > 0}
