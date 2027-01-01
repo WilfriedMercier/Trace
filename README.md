@@ -156,10 +156,17 @@ npm run sync   # Rebuild the web client and sync it into the Android project
 npm run open   # Open the project in Android Studio
 ```
 
-Set the server address in the app's **Paramètres** panel to sign in and synchronize. Use HTTPS outside local development. Magic links use Android's `/share/` intent filter; on Android 12 and later, enable **Open supported links** for Trace in system settings if links do not open directly in the app.
+### Release APKs
+
+`npm run apk` builds a debug APK. For distribution, run `./gradlew assembleRelease` from `android/project` with JDK 21, then zipalign and sign the APK with [apksigner](https://developer.android.com/tools/apksigner) and your own release keystore. Keep the keystore and its passwords outside the repository and back them up securely; future updates must use the same signing key.
+
+A release APK signed with a different key cannot replace a debug installation. Back up your data and uninstall the debug app before installing a differently signed release.
+
+Set the server address in the app's **Paramètres** panel to sign in and synchronize. The Android app requires HTTPS server addresses and HTTPS magic links; local HTTP development is available through the web app. Magic links use Android's `/share/` intent filter; on Android 12 and later, enable **Open supported links** for Trace in system settings if links do not open directly in the app.
 
 ## Security notes
 
+- Android cloud backup is disabled, and data-extraction rules exclude Trace data from device-to-device and supported cross-platform transfers. Use account sync or GPX/GeoJSON export for backups.
 - Account passwords are stored only as Argon2id hashes. Session tokens are random and stored server-side as SHA-256 hashes.
 - Magic-link tokens contain 256 random bits. SQLite stores a SHA-256 lookup hash and an AES-256-GCM encrypted copy, not the plaintext token.
 - Public sharing uses the lookup hash. Authenticated listings decrypt the token so Copy/Open works after reloads.

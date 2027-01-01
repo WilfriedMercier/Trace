@@ -1819,7 +1819,7 @@ export default function FileImportPanel({
               className="file-import-input"
               type="file"
               multiple
-              accept=".geojson,.json,.gpx,application/geo+json,application/gpx+xml"
+              accept=".geojson,.json,.gpx,application/geo+json,application/gpx+xml,application/xml,text/xml,application/octet-stream"
               aria-label="Choisir des fichiers GeoJSON ou GPX"
               onChange={handleFileChange}
             />
