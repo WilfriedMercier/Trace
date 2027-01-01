@@ -1,4 +1,10 @@
 import { randomBytes } from 'node:crypto'
+import {
+  assertMagicLinkKey,
+  decryptMagicLinkToken,
+  encryptMagicLinkToken,
+  hashMagicLinkToken,
+} from './magicLinkCrypto.js'
 
 export const MAX_LIBRARY_BODY_BYTES = 25 * 1024 * 1024
 
@@ -32,7 +38,8 @@ export const LIBRARY_SCHEMA = `
   CREATE TABLE IF NOT EXISTS magic_links (
     id TEXT PRIMARY KEY,
     user_email TEXT NOT NULL REFERENCES users(email) ON DELETE CASCADE,
-    token TEXT NOT NULL UNIQUE,
+    token_hash TEXT NOT NULL UNIQUE,
+    token_encrypted TEXT NOT NULL,
     name TEXT NOT NULL,
     created_at INTEGER NOT NULL,
     folder_id TEXT REFERENCES folders(id) ON DELETE CASCADE
@@ -95,11 +102,14 @@ function validateGeoJson(geojson) {
 
 export function createLibraryHandler({
   database,
+  magicLinkKey,
   getSessionEmail,
   validateOrigin,
   readJsonBody,
   respond,
 }) {
+  assertMagicLinkKey(magicLinkKey)
+
   const transaction = (callback) => {
     database.exec('BEGIN IMMEDIATE')
     try {
@@ -181,23 +191,37 @@ export function createLibraryHandler({
     return database
       .prepare(
         `SELECT magic_links.id, COALESCE(folders.name, magic_links.name) AS name,
-                magic_links.token, magic_links.created_at, magic_links.folder_id
+                magic_links.token_encrypted, magic_links.created_at, magic_links.folder_id
          FROM magic_links LEFT JOIN folders ON folders.id = magic_links.folder_id
          WHERE magic_links.user_email = ? ORDER BY magic_links.created_at`,
       )
       .all(email)
-      .map((link) => ({
-        id: link.id,
-        name: link.name,
-        token: link.token,
-        createdAt: link.created_at,
-        ...(link.folder_id ? { folderId: link.folder_id } : {}),
-        hikeIds: link.folder_id
-          ? folderHikes.all(link.folder_id, email).map((row) => row.id)
-          : hikeRows
-              .filter((row) => row.link_id === link.id)
-              .map((row) => row.hike_id),
-      }))
+      .map((link) => {
+        let token
+        try {
+          token = decryptMagicLinkToken(
+            link.token_encrypted,
+            magicLinkKey,
+            link.id,
+          )
+        } catch {
+          console.warn(`Lien magique ${link.id} ignoré: jeton illisible.`)
+          return null
+        }
+        return {
+          id: link.id,
+          name: link.name,
+          token,
+          createdAt: link.created_at,
+          ...(link.folder_id ? { folderId: link.folder_id } : {}),
+          hikeIds: link.folder_id
+            ? folderHikes.all(link.folder_id, email).map((row) => row.id)
+            : hikeRows
+                .filter((row) => row.link_id === link.id)
+                .map((row) => row.hike_id),
+        }
+      })
+      .filter(Boolean)
   }
 
   const createMagicLink = (email, body) => {
@@ -212,10 +236,19 @@ export function createLibraryHandler({
       const token = randomBytes(32).toString('base64url')
       database
         .prepare(
-          `INSERT INTO magic_links (id, user_email, token, name, created_at, folder_id)
-           VALUES (?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO magic_links
+            (id, user_email, token_hash, token_encrypted, name, created_at, folder_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
         )
-        .run(body.id, email, token, folder.name, Date.now(), body.folderId)
+        .run(
+          body.id,
+          email,
+          hashMagicLinkToken(token),
+          encryptMagicLinkToken(token, magicLinkKey, body.id),
+          folder.name,
+          Date.now(),
+          body.folderId,
+        )
       return token
     }
 
@@ -238,10 +271,18 @@ export function createLibraryHandler({
     const token = randomBytes(32).toString('base64url')
     database
       .prepare(
-        `INSERT INTO magic_links (id, user_email, token, name, created_at)
-         VALUES (?, ?, ?, ?, ?)`,
+        `INSERT INTO magic_links
+          (id, user_email, token_hash, token_encrypted, name, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
       )
-      .run(body.id, email, token, name, Date.now())
+      .run(
+        body.id,
+        email,
+        hashMagicLinkToken(token),
+        encryptMagicLinkToken(token, magicLinkKey, body.id),
+        name,
+        Date.now(),
+      )
     const insertHike = database.prepare(
       'INSERT INTO magic_link_hikes (link_id, hike_id, position) VALUES (?, ?, ?)',
     )
@@ -439,7 +480,7 @@ export function createLibraryHandler({
       return
     }
 
-    if (!validateOrigin(req)) {
+    if (req.method !== 'GET' && !validateOrigin(req)) {
       respond(res, 403, { error: 'Origine de requête non autorisée.' })
       return
     }
@@ -554,9 +595,9 @@ export function createSharedHandler({ database, respond }) {
         `SELECT magic_links.id, COALESCE(folders.name, magic_links.name) AS name,
                 magic_links.folder_id
          FROM magic_links LEFT JOIN folders ON folders.id = magic_links.folder_id
-         WHERE magic_links.token = ?`,
+         WHERE magic_links.token_hash = ?`,
       )
-      .get(token)
+      .get(hashMagicLinkToken(token))
     if (!link) {
       respond(res, 404, { error: 'Lien introuvable.' })
       return

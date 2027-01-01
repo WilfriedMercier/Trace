@@ -131,15 +131,29 @@ data.
 
 A signed-in user can create a read-only link to one or more hikes from the
 hike panel and manage them from the magic link panel (account menu). The link
-is `<server>/share/<token>` (the older `/?share=<token>` still works), where the token is 256 random bits (base64url) stored in
-`magic_links(id PK, user_email FK, token UNIQUE, name)`, with
-`magic_link_hikes(link_id FK, hike_id FK, position)` linking hikes. A hike can
-belong to several links; deleting a hike or a link cascades. Opening the link
-needs no login and shows a simplified map with a collapsible, non-closable
-elevation profile (`GET /api/shared/:token`). `GET /api/library/magic-links`
-lists the signed-in user's links.
+is `<server>/share/<token>` (the older `/?share=<token>` still works), where the
+token is 256 random bits (base64url). SQLite stores its SHA-256 hash in
+`token_hash` and an AES-256-GCM encrypted copy in `token_encrypted`, with
+`magic_link_hikes(link_id FK, hike_id FK, position)` linking hikes. Public
+opening uses the hash; authenticated library listings decrypt the token so
+Copy/Open continues to work after reloads. A hike can belong to several links;
+deleting a hike or a link cascades. Opening a link needs no login and shows a
+simplified map with a collapsible, non-closable elevation profile
+(`GET /api/shared/:token`).
 
-On Android, links are created, listed and deleted on the server once signed in
+The 32-byte encryption key is separate from SQLite. Development generates
+`<DATABASE_PATH>.key` with mode `0600` when needed; this file is gitignored and
+must be backed up separately from the database. Set
+`MAGIC_LINK_ENCRYPTION_KEY` to a base64url-encoded 32-byte key, or
+`MAGIC_LINK_KEY_FILE` to a key-file path, to provide it explicitly. Production
+requires one of these two settings. Losing or changing the key prevents
+Copy/Open decryption; an encrypted key-check record makes a wrong key fail at
+startup. Back it up securely and do not include it in database-only backups. Original plaintext tokens are migrated to hashes and ciphertext without
+changing their URLs. Hash-only development schemas cannot be converted because
+their raw tokens are unrecoverable; use a fresh database or a plaintext backup.
+Rolling back to older schemas requires a pre-migration backup.
+
+On Android, links are created, listed, opened and deleted on the server once signed in
 (hikes must be synced first), and opening one shows the same simplified view
 with a back button. The app declares an `http(s)://*/share/` intent filter, so
 links open in the app (`DeepLinkPlugin`); because the server is user-defined

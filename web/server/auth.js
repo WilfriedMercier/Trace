@@ -8,6 +8,13 @@ import {
   createLibraryHandler,
   createSharedHandler,
 } from './library.js'
+import {
+  assertMagicLinkKey,
+  decryptMagicLinkToken,
+  encryptMagicLinkToken,
+  hashMagicLinkToken,
+  loadMagicLinkKey,
+} from './magicLinkCrypto.js'
 
 const SESSION_COOKIE = 'trace_session'
 const SESSION_LIFETIME_MS = 12 * 60 * 60 * 1000
@@ -27,43 +34,185 @@ export function getDatabasePath() {
   return resolve(process.env.DATABASE_PATH || 'data/auth.sqlite')
 }
 
-export function openAuthDatabase(databasePath = getDatabasePath()) {
+function migrateMagicLinks(database, key) {
+  const readColumns = () =>
+    database.prepare('PRAGMA table_info(magic_links)').all().map(({ name }) => name)
+  const hashOnlyError = () =>
+    new Error(
+      'Les jetons uniquement hashés ne peuvent pas être chiffrés. Restaurez une sauvegarde en clair ou utilisez une nouvelle base de données.',
+    )
+  let columns = readColumns()
+
+  if (
+    columns.includes('token') &&
+    (columns.includes('token_hash') || columns.includes('token_encrypted'))
+  ) {
+    throw new Error('The magic_links table has ambiguous token columns.')
+  }
+  if (
+    columns.includes('token_hash') &&
+    !columns.includes('token') &&
+    !columns.includes('token_encrypted')
+  ) {
+    throw hashOnlyError()
+  }
+  if (
+    columns.includes('token_hash') &&
+    columns.includes('token_encrypted') &&
+    columns.includes('folder_id')
+  ) {
+    return
+  }
+  if (!columns.includes('token') && !columns.includes('token_hash')) {
+    throw new Error('The magic_links table has no token column.')
+  }
+
+  database.exec('BEGIN IMMEDIATE')
+  try {
+    columns = readColumns()
+    const hasPlaintextToken = columns.includes('token')
+    const hasTokenHash = columns.includes('token_hash')
+    const hasEncryptedToken = columns.includes('token_encrypted')
+    if (hasPlaintextToken && (hasTokenHash || hasEncryptedToken)) {
+      throw new Error('The magic_links table has ambiguous token columns.')
+    }
+    if (hasTokenHash && !hasPlaintextToken && !hasEncryptedToken) {
+      throw hashOnlyError()
+    }
+
+    if (hasPlaintextToken) {
+      database.exec('ALTER TABLE magic_links RENAME COLUMN token TO token_encrypted')
+      database.exec('ALTER TABLE magic_links ADD COLUMN token_hash TEXT')
+      const links = database
+        .prepare('SELECT id, token_encrypted FROM magic_links')
+        .all()
+      const update = database.prepare(
+        'UPDATE magic_links SET token_hash = ?, token_encrypted = ? WHERE id = ?',
+      )
+      for (const link of links) {
+        const token = link.token_encrypted
+        update.run(
+          hashMagicLinkToken(token),
+          encryptMagicLinkToken(token, key, link.id),
+          link.id,
+        )
+      }
+      database.exec(
+        'CREATE UNIQUE INDEX IF NOT EXISTS magic_links_token_hash_unique ON magic_links(token_hash)',
+      )
+    } else if (!hasTokenHash || !hasEncryptedToken) {
+      throw new Error('The magic_links table has no usable token columns.')
+    }
+
+    if (!readColumns().includes('folder_id')) {
+      database.exec(
+        'ALTER TABLE magic_links ADD COLUMN folder_id TEXT REFERENCES folders(id) ON DELETE CASCADE',
+      )
+    }
+    database.exec('COMMIT')
+  } catch (error) {
+    database.exec('ROLLBACK')
+    throw error
+  }
+}
+
+const KEY_CHECK_ID = 'magic-link-key-check'
+const KEY_CHECK_TOKEN = 'trace-magic-link-key-check-v1'
+const KEY_CHECK_ERROR =
+  'La clé des liens magiques configurée ne permet pas de déchiffrer les jetons existants.'
+
+function assertMagicLinkKeyMatches(database, key) {
+  const readCheck = () =>
+    database
+      .prepare('SELECT payload FROM magic_link_key_check WHERE id = ?')
+      .get(KEY_CHECK_ID)
+  let check = readCheck()
+
+  if (!check) {
+    const links = database
+      .prepare(
+        'SELECT id, token_encrypted FROM magic_links WHERE token_encrypted IS NOT NULL',
+      )
+      .all()
+    const hasReadableLink = links.some((link) => {
+      try {
+        decryptMagicLinkToken(link.token_encrypted, key, link.id)
+        return true
+      } catch {
+        return false
+      }
+    })
+    if (links.length > 0 && !hasReadableLink) throw new Error(KEY_CHECK_ERROR)
+
+    database
+      .prepare(
+        'INSERT OR IGNORE INTO magic_link_key_check (id, payload) VALUES (?, ?)',
+      )
+      .run(
+        KEY_CHECK_ID,
+        encryptMagicLinkToken(KEY_CHECK_TOKEN, key, KEY_CHECK_ID),
+      )
+    check = readCheck()
+  }
+
+  let valid = false
+  try {
+    valid =
+      decryptMagicLinkToken(check.payload, key, KEY_CHECK_ID) === KEY_CHECK_TOKEN
+  } catch {
+    // The generic configuration error below avoids exposing crypto details.
+  }
+  if (!valid) throw new Error(KEY_CHECK_ERROR)
+}
+
+export function openAuthDatabase(
+  databasePath = getDatabasePath(),
+  {
+    magicLinkKey,
+    production = process.env.NODE_ENV === 'production',
+    env = process.env,
+  } = {},
+) {
   if (databasePath !== ':memory:') {
     const databaseDirectory = dirname(databasePath)
     mkdirSync(databaseDirectory, { recursive: true, mode: 0o700 })
     chmodSync(databaseDirectory, 0o700)
   }
 
+  const key =
+    magicLinkKey ?? loadMagicLinkKey(databasePath, { production, env })
+  assertMagicLinkKey(key)
   const database = new DatabaseSync(databasePath)
-  database.exec(`
-    PRAGMA foreign_keys = ON;
-    PRAGMA journal_mode = WAL;
-    CREATE TABLE IF NOT EXISTS users (
-      email TEXT PRIMARY KEY,
-      password_hash TEXT NOT NULL,
-      created_at INTEGER NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS sessions (
-      token_hash TEXT PRIMARY KEY,
-      email TEXT NOT NULL REFERENCES users(email) ON DELETE CASCADE,
-      expires_at INTEGER NOT NULL
-    );
-    CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expires_at);
-    ${LIBRARY_SCHEMA}
-  `)
-
-  const linkColumns = database.prepare('PRAGMA table_info(magic_links)').all()
-  if (!linkColumns.some(({ name }) => name === 'folder_id')) {
-    database.exec(
-      'ALTER TABLE magic_links ADD COLUMN folder_id TEXT REFERENCES folders(id) ON DELETE CASCADE',
-    )
+  try {
+    database.exec(`
+      PRAGMA busy_timeout = 5000;
+      PRAGMA foreign_keys = ON;
+      PRAGMA journal_mode = WAL;
+      CREATE TABLE IF NOT EXISTS users (
+        email TEXT PRIMARY KEY,
+        password_hash TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS sessions (
+        token_hash TEXT PRIMARY KEY,
+        email TEXT NOT NULL REFERENCES users(email) ON DELETE CASCADE,
+        expires_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expires_at);
+      CREATE TABLE IF NOT EXISTS magic_link_key_check (
+        id TEXT PRIMARY KEY,
+        payload TEXT NOT NULL
+      ) WITHOUT ROWID;
+      ${LIBRARY_SCHEMA}
+    `)
+    migrateMagicLinks(database, key)
+    assertMagicLinkKeyMatches(database, key)
+    if (databasePath !== ':memory:') chmodSync(databasePath, 0o600)
+    return database
+  } catch (error) {
+    database.close()
+    throw error
   }
-
-  if (databasePath !== ':memory:') {
-    chmodSync(databasePath, 0o600)
-  }
-
-  return database
 }
 
 export function normalizeEmail(email) {
@@ -90,6 +239,7 @@ export async function createUser(
   email,
   password,
   databasePath = getDatabasePath(),
+  options = {},
 ) {
   const normalizedEmail = normalizeEmail(email)
   if (
@@ -101,7 +251,7 @@ export async function createUser(
   }
 
   const passwordHash = await hashPassword(password)
-  const database = openAuthDatabase(databasePath)
+  const database = openAuthDatabase(databasePath, options)
   try {
     database
       .prepare(
@@ -253,11 +403,20 @@ function getOriginForProduction(value) {
 export function createAuthApi({
   databasePath = getDatabasePath(),
   isProduction = false,
+  magicLinkKey,
+  env = process.env,
   expectedOrigin = isProduction
-    ? getOriginForProduction(process.env.APP_ORIGIN)
+    ? getOriginForProduction(env.APP_ORIGIN)
     : null,
 } = {}) {
-  const database = openAuthDatabase(databasePath)
+  const key =
+    magicLinkKey ??
+    loadMagicLinkKey(databasePath, { production: isProduction, env })
+  const database = openAuthDatabase(databasePath, {
+    magicLinkKey: key,
+    production: isProduction,
+    env,
+  })
   const loginLimiter = createLoginLimiter()
   const dummyHash = hashPassword(randomBytes(32).toString('base64url'))
 
@@ -279,6 +438,7 @@ export function createAuthApi({
 
   const handleLibrary = createLibraryHandler({
     database,
+    magicLinkKey: key,
     getSessionEmail,
     validateOrigin: (req) => validateOrigin(req, expectedOrigin),
     readJsonBody,

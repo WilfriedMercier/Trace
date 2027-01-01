@@ -6,6 +6,8 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { createAuthApi, createUser, openAuthDatabase } from './auth.js'
 
+process.env.MAGIC_LINK_ENCRYPTION_KEY = Buffer.alloc(32, 11).toString('base64url')
+
 test('stores Argon2id hashes and issues revocable same-origin sessions', async (t) => {
   const directory = mkdtempSync(join(tmpdir(), 'trace-auth-'))
   const databasePath = join(directory, 'auth.sqlite')
